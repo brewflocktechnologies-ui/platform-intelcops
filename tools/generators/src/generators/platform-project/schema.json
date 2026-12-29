@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/schema",
+  "$id": "PlatformProject",
+  "title": "Create a Platform Intelcops project",
+  "description": "Scaffold an Nx project in the approved Platform Intelcops folder taxonomy.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Globally unique project name. Must start with platform- and use lowercase kebab-case.",
+      "pattern": "^platform-[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "$default": {
+        "$source": "argv",
+        "index": 0
+      },
+      "x-prompt": "Project name (for example: platform-core)"
+    },
+    "domain": {
+      "type": "string",
+      "enum": ["FE", "BE", "AI", "DATA", "UIUX", "INFRA", "LOCAL", "QA", "QUALITY", "DOCS"],
+      "description": "Top-level platform domain.",
+      "x-prompt": "Select the project domain"
+    },
+    "subdomain": {
+      "type": "string",
+      "enum": ["APPS", "LIBS", "BFFS", "SERVICES", "RAG", "AGENTOS", "DB"],
+      "description": "Required for FE, BE, AI and DATA. Omit for UIUX, INFRA, LOCAL, QA, QUALITY and DOCS."
+    },
+    "language": {
+      "type": "string",
+      "enum": ["java", "go", "python", "typescript", "javascript", "sql", "terraform", "shell", "other"],
+      "description": "Primary implementation language or technology.",
+      "x-prompt": "Select the primary language or technology"
+    },
+    "projectType": {
+      "type": "string",
+      "enum": ["application", "library"],
+      "description": "Nx project type.",
+      "x-prompt": "Project type: application or library"
+    },
+    "lifecycle": {
+      "type": "string",
+      "enum": ["deployable", "publishable", "internal"],
+      "description": "Project delivery lifecycle.",
+      "x-prompt": "Project lifecycle"
+    },
+    "description": {
+      "type": "string",
+      "description": "Short project purpose for its README."
+    }
+  },
+  "required": ["name", "domain", "language", "projectType", "lifecycle"],
+  "additionalProperties": false
+}

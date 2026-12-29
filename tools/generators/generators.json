@@ -1,0 +1,9 @@
+{
+  "generators": {
+    "platform-project": {
+      "factory": "./src/generators/platform-project/platform-project",
+      "schema": "./src/generators/platform-project/schema.json",
+      "description": "Create Platform Intelcops projects following custom folder taxonomy and engineering conventions"
+    }
+  }
+}
