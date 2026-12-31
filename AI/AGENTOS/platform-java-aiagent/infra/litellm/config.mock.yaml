@@ -1,0 +1,18 @@
+# Offline / CI variant: the same alias routes to the deterministic mock model (compose profile "testing").
+# Select it with LITELLM_CONFIG=config.mock.yaml. No Anthropic key is needed or used.
+model_list:
+  - model_name: txn-agent
+    litellm_params:
+      model: openai/mock-llm
+      api_base: http://mock-llm:8080/mock/v1
+      api_key: not-a-secret
+      timeout: 30
+
+litellm_settings:
+  request_timeout: 30
+  num_retries: 1
+  drop_params: true
+  turn_off_message_logging: true
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

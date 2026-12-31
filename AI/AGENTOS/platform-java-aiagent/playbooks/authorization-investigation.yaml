@@ -1,0 +1,47 @@
+# Approved investigation playbook. Changes require review: the agent can select this file but never modify it.
+id: authorization-investigation
+version: "1.0.0"
+description: "Investigate declined authorizations and authorizations that were never captured."
+enabled: true
+intents:
+  - "authorization"
+  - "authorisation"
+  - "declined"
+  - "decline"
+  - "without capture"
+  - "no capture"
+  - "not captured"
+  - "uncaptured"
+triggers:
+  - "CAPTURE_MISSING"
+  - "AUTH_MISSING"
+objective: "Explain why an authorization was declined, or why an approved authorization has no capture, and whether the capture SLA is breached."
+requiredEvidence:
+  - "authorization event and response code"
+  - "capture events or their absence"
+  - "capture SLA status"
+allowedTools:
+  - "transaction.search"
+  - "transaction.details"
+  - "transaction.timeline"
+  - "lifecycle.validate"
+  - "lifecycle.exceptions"
+  - "analytics.metrics"
+  - "knowledge.search"
+specialists:
+  - "transaction-research"
+  - "lifecycle-analysis"
+  - "evidence-review"
+limits:
+  maxSteps: 8
+  maxToolCalls: 10
+  timeoutSeconds: 180
+successConditions:
+  - "authorization outcome and response code stated"
+  - "capture status classified as present, pending within SLA or missing"
+failureConditions:
+  - "no matching authorizations"
+escalationConditions:
+  - "cohort of uncaptured authorizations above 10 transactions"
+riskLevel: R0
+outputSchema: investigation-report-v1

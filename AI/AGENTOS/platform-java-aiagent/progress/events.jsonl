@@ -1,0 +1,40 @@
+{"ts":"2027-01-01","event":"foundation_built","detail":"Spring Boot 4.2.1 / Java 25 application, Maven wrapper, Dockerfile and compose.yaml with PostgreSQL (pgvector), Temporal dev server and LiteLLM"}
+{"ts":"2027-01-01","event":"simulator_built","detail":"Excel workbook generator (320 transactions, seed 42), validating importer, Flyway schema V1 and deterministic lifecycle engine"}
+{"ts":"2027-01-01","event":"agent_built","detail":"LlmGateway calls the LiteLLM alias txn-agent; bounded tool loop with report_submit; tools executed as separate Temporal activities"}
+{"ts":"2027-01-01","event":"playbooks_and_delegation_built","detail":"7 YAML playbooks, keyword selection, 4 deterministic specialists under a delegation contract, deterministic evidence reviewer"}
+{"ts":"2027-01-01","event":"durable_workflows_built","detail":"Investigation, evaluation and knowledge workflows on 4 task queues with budgets, approval signal and cancellation"}
+{"ts":"2027-01-01","event":"tools_and_mcp_built","detail":"Tool registry with 10 read-only tools; MCP server at /mcp exposing 7 of them behind a bearer key; outbound MCP client not built"}
+{"ts":"2027-01-01","event":"guardrails_built","detail":"Request checks, tool authorization and masking, output evidence review, kill switch, rate limit, CSRF header filter"}
+{"ts":"2027-01-01","event":"memory_built","detail":"Session, semantic and episodic memory on pgvector using hashed bag-of-words 256-dim embeddings; no real embedding model"}
+{"ts":"2027-01-01","event":"evaluation_built","detail":"23 golden cases, 12 deterministic metrics, 7 gates, improvement candidates as proposals; no LLM judge"}
+{"ts":"2027-01-01","event":"proactive_built","detail":"HTTP synthetic-event endpoint starts one background investigation per cohort per day; no Kafka"}
+{"ts":"2027-01-01","event":"mock_model_route_added","detail":"No ANTHROPIC_API_KEY on the machine; LITELLM_CONFIG=config.mock.yaml routes the alias to a scripted mock-llm container"}
+{"ts":"2027-01-01","event":"tests_passed","detail":"Unit tests and Testcontainers EndToEndIT (10 tests) pass with the mock model"}
+{"ts":"2027-01-01","event":"compose_stack_healthy","detail":"All 6 services healthy: postgres, temporal, litellm, agent-api, agent-worker, mock-llm"}
+{"ts":"2027-01-01","event":"verify_local_passed","detail":"scripts\\verify-local.ps1 -Evals: all checks pass, including import idempotency, 403, tenant 404, 3 investigations, refusal with 0 model calls, proactive de-dup, MCP 401/200, no secret values in logs"}
+{"ts":"2027-01-01","event":"golden_suite_passed_mock","detail":"Golden suite 23/23 with the mock model; this says nothing about real model quality"}
+{"ts":"2027-01-01","event":"recovery_verified","detail":"Worker restarted mid-investigation; the workflow completed"}
+{"ts":"2027-01-01","event":"approval_and_cancel_verified","detail":"Human approval gate and cancellation exercised"}
+{"ts":"2027-01-01","event":"dashboard_verified","detail":"Dashboard checked in a browser, including the live SSE feed"}
+{"ts":"2027-01-01","event":"real_model_not_verified","detail":"At this point no call to Claude had been made; superseded by the later verify_local_passed_real_model event"}
+{"ts":"2027-01-01","event":"docs_written","detail":"docs/ tree, PROJECT_STATE.md, initprompt.md, progress/ and lighthouse.html created; gap register lists what is not implemented or not verified"}
+{"ts": "2027-01-01", "event": "anthropic_key_added", "detail": "The user added ANTHROPIC_API_KEY to .env; LITELLM_CONFIG=config.yaml, ANTHROPIC_MODEL_ID=claude-sonnet-5-6"}
+{"ts": "2027-01-01", "event": "verify_local_passed_real_model", "detail": "scripts\\verify-local.ps1 passed all checks on the route app -> LiteLLM alias txn-agent -> Anthropic"}
+{"ts": "2027-01-01", "event": "golden_suite_real_model_first_run", "detail": "19/23: G04 and G05 cited no event ids; G14 and G18 contained an amount the model computed itself; G18 also hit a scorer rule demanding event ids for an aggregate answer"}
+{"ts": "2027-01-01", "event": "report_schema_and_scorer_changed", "detail": "report_submit now requires evidenceRefs and says to quote amounts exactly and never add, subtract or total them; scorer no longer requires cited events when a golden case names no transactions"}
+{"ts": "2027-01-01", "event": "golden_suite_real_model_second_run", "detail": "23/23. One passing run of a non-deterministic model on 23 cases; not a statistical quality claim"}
+{"ts": "2027-01-01", "event": "model_argument_retries_observed", "detail": "The model sometimes sends lastHours of 0 or above 8760 to analytics tools; the registry rejects it as INVALID and the model retries; lowers toolArguments, not a gate"}
+{"ts": "2027-01-01", "event": "observability_profile_checked", "detail": "Collector, Prometheus and Grafana start; Prometheus up = 1 for agent-api and agent-worker; traces at the collector not inspected; no dashboards shipped"}
+{"ts": "2027-01-01", "event": "mock_delay_wired", "detail": "MOCK_LLM_DELAY_MS is passed to the mock-llm service in compose.yaml for the worker-restart demo"}
+{"ts": "2027-01-01", "event": "model_version_gap_recorded", "detail": "Investigations record the alias txn-agent as model version because LiteLLM returns the alias as the model name"}
+{"ts": "2027-01-01", "event": "docs_corrected", "detail": "Docs, status.json and lighthouse.html updated for the real-model and observability results"}
+{"ts": "2027-01-01", "event": "project_moved", "detail": "Folder moved to AI/AGENTOS/platform-java-aiagent; nested git repository removed (local commit c64196f discarded with it); now Nx project platform-java-aiagent; nothing committed to the outer repository yet"}
+{"ts": "2027-01-01", "event": "nx_test_target_ran", "detail": "nx run platform-java-aiagent:test ran successfully; native build stays Maven"}
+{"ts": "2027-01-01", "event": "kafka_streaming_added", "detail": "Compose profile streaming (apache/kafka:4.2.0, KRaft); worker consumes txn.exception-events and calls ProactiveService.onEvent"}
+{"ts": "2027-01-01", "event": "kafka_streaming_verified", "detail": "CAPTURE_DELAY event consumed and started a background investigation; below-threshold event IGNORED; no automated test"}
+{"ts": "2027-01-01", "event": "langfuse_added", "detail": "Compose profile langfuse (Langfuse 4.108.0 with Postgres, ClickHouse, Redis, MinIO); collector forwards traces to /api/public/otel"}
+{"ts": "2027-01-01", "event": "langfuse_verified", "detail": "GENERATION observations named 'chat txn-agent' read back through the Langfuse API; prompt and completion text not captured; UI not inspected"}
+{"ts": "2027-01-01", "event": "spend_budget_added", "detail": "Table llm_spend (V2 migration), AGENT_TOTAL_BUDGET_USD default 25, prices 2 and 10 USD per million tokens; overview shows spend"}
+{"ts": "2027-01-01", "event": "spend_budget_verified", "detail": "Budget 0.50 with 0.61 spent: request REFUSED BUDGET_EXHAUSTED with 0 model calls; restored to 25; about USD 0.68 over 31 calls measured"}
+{"ts": "2027-01-01", "event": "verify_local_passed_all_profiles", "detail": "scripts\\verify-local.ps1 passed all checks against claude-sonnet-5-6 with streaming, langfuse and the spend check"}
+{"ts": "2027-01-01", "event": "docs_updated", "detail": "Docs, status.json and lighthouse.html updated for the move, Kafka, Langfuse and the spend budget; ADR-008 and ADR-009 added"}

@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transaction investigation agent explained</title>
+<meta name="claude:search" content="An interactive explainer of a Java transaction investigation AI agent for an engineering team. It has a clickable architecture diagram, a step-by-step walkthrough of one investigation request, the agent building blocks and production patterns used, and a proposed plan for deploying and scaling on Pivotal Cloud Foundry. Technical documentation page with a teal accent, light and dark themes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one reading column with a sticky section bar; each section pairs a picture or control on top with its detail panel below. */
+:root {
+  --bg: #f3f5f6; --panel: #ffffff; --ink: #14232b; --muted: #55676f; --line: #cfd8dc;
+  --accent: #0b6e69; --accent-soft: #d9efed;
+  --ok: #1f7a3d; --ok-soft: #dff2e4; --warn: #9a5b00; --warn-soft: #fbecd0;
+  --display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101a1f; --panel: #18252c; --ink: #e4ecee; --muted: #9db0b7; --line: #33454d;
+    --accent: #5fd0c7; --accent-soft: #173b3a;
+    --ok: #74d391; --ok-soft: #173624; --warn: #f0b860; --warn-soft: #3d2e12;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101a1f; --panel: #18252c; --ink: #e4ecee; --muted: #9db0b7; --line: #33454d;
+  --accent: #5fd0c7; --accent-soft: #173b3a;
+  --ok: #74d391; --ok-soft: #173624; --warn: #f0b860; --warn-soft: #3d2e12;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 var(--body); }
+main, header.top { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+h1 { font: 600 2.1rem/1.15 var(--display); letter-spacing: .01em; }
+h2 { font: 600 1.5rem/1.2 var(--display); }
+h3 { font: 600 1rem/1.3 var(--body); }
+p { margin: 0; max-width: 68ch; }
+code, pre, .mono { font-family: var(--mono); font-size: .86em; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+header.top { padding-top: 36px; padding-bottom: 20px; display: grid; gap: 14px; }
+.lede { font-size: 1.08rem; color: var(--muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.facts li { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; font-size: .86rem; }
+nav.bar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+nav.bar div { max-width: 1080px; margin: 0 auto; padding: 10px 20px; display: flex; gap: 6px 18px; flex-wrap: wrap; }
+nav.bar a { text-decoration: none; font-weight: 500; font-size: .92rem; color: var(--muted); }
+nav.bar a:hover { color: var(--accent); }
+section { padding: 34px 0 6px; display: grid; gap: 16px; }
+.sub { color: var(--muted); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px; }
+.tag { display: inline-block; font: 500 .74rem var(--mono); padding: 2px 7px; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; }
+.tag.ok { color: var(--ok); background: var(--ok-soft); }
+.tag.warn { color: var(--warn); background: var(--warn-soft); }
+.tag.acc { color: var(--accent); background: var(--accent-soft); }
+.note { border-left: 4px solid var(--warn); background: var(--warn-soft); padding: 12px 16px; border-radius: 0 6px 6px 0; }
+.note p { max-width: 80ch; }
+
+/* architecture */
+figure { margin: 0; }
+.diagram { overflow-x: auto; }
+.diagram svg { min-width: 760px; width: 100%; height: auto; display: block; color: var(--ink); }
+.node { cursor: pointer; }
+.node rect { fill: var(--panel); stroke: currentColor; stroke-width: 1.3; }
+.node.ext rect { stroke-dasharray: 5 4; }
+.node:hover rect, .node:focus-visible rect { stroke: var(--accent); stroke-width: 2.4; }
+.node.sel rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2.6; }
+.node:focus-visible { outline: none; }
+.node text { fill: currentColor; pointer-events: none; }
+.nt { font: 600 14px var(--body); }
+.ns { font: 400 11.5px var(--body); opacity: .8; }
+.edge { stroke: currentColor; stroke-width: 1.2; fill: none; opacity: .75; }
+.el { font: 400 11.5px var(--body); fill: currentColor; opacity: .85; }
+figcaption { color: var(--muted); font-size: .9rem; margin-top: 10px; }
+#nodeDetail { display: grid; gap: 10px; }
+#nodeDetail dl, .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+dt { color: var(--muted); font-size: .86rem; }
+dd { margin: 0; }
+
+/* flow */
+.steps { display: flex; gap: 6px; flex-wrap: wrap; padding: 0; margin: 0; list-style: none; }
+.steps button { font: 500 .84rem var(--body); padding: 6px 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 4px; cursor: pointer; }
+.steps button[aria-current="step"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.steps button.done { border-color: var(--accent); color: var(--accent); }
+.flow-body { display: grid; gap: 12px; }
+.flow-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.flow-nav { display: flex; gap: 8px; align-items: center; }
+.btn { font: 500 .9rem var(--body); padding: 7px 14px; border-radius: 4px; border: 1px solid var(--accent); background: var(--accent); color: var(--bg); cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--accent); }
+.btn:disabled { opacity: .4; cursor: default; }
+pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 12px; overflow-x: auto; line-height: 1.45; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+
+/* cards + filter */
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chips button { font: 500 .86rem var(--body); padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+.chips button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0 6px 6px 0; padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
+.card.prod { border-left-color: var(--ink); }
+.card p { font-size: .93rem; }
+.card .where { color: var(--muted); font-size: .8rem; font-family: var(--mono); overflow-wrap: anywhere; }
+.card[hidden] { display: none; }
+
+/* tables */
+.tw { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; min-width: 640px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+td:first-child { font-weight: 500; }
+ol.plain, ul.plain { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 80ch; }
+.scale { display: grid; gap: 12px; }
+.scale label { font-weight: 500; }
+.scale input[type=range] { width: min(100%, 420px); accent-color: var(--accent); }
+.scale output { font: 500 1rem var(--mono); }
+footer { max-width: 1080px; margin: 0 auto; padding: 30px 20px 50px; color: var(--muted); font-size: .86rem; }
+</style>
+</head>
+<body>
+<header class="top">
+  <p class="mono" style="color:var(--muted)">platform-java-aiagent · Plane INTELCOPS-21 · status as of 1 January 2027</p>
+  <h1>Transaction investigation agent</h1>
+  <p class="lede">An AI agent that answers questions about payment transactions, finds where a transaction's lifecycle broke (authorization, capture, clearing, settlement) and explains it with cited evidence. It only reads. It can never move money.</p>
+  <ul class="facts">
+    <li>Java 25 · Spring Boot 4 · Spring AI 2</li>
+    <li>Claude Sonnet 5.6 through a LiteLLM gateway</li>
+    <li>Temporal durable workflows</li>
+    <li>PostgreSQL + pgvector</li>
+    <li>Kafka · Langfuse · OpenTelemetry</li>
+  </ul>
+  <p><span class="tag ok">verified locally</span> Runs in Docker Compose and passes its end-to-end checks on real Claude. <span class="tag warn">proposed</span> The Cloud Foundry section is a plan: nothing has been deployed to PCF.</p>
+</header>
+
+<nav class="bar" aria-label="Sections"><div>
+  <a href="#architecture">Architecture</a>
+  <a href="#golden-flow">One request, end to end</a>
+  <a href="#building-blocks">Agent parts and patterns</a>
+  <a href="#pcf">Deploy and scale on PCF</a>
+  <a href="#status">What is and is not proven</a>
+</div></nav>
+
+<main>
+<section id="architecture">
+  <h2>Architecture</h2>
+  <p class="sub">Select a box to see what it does and which pattern it carries. Dashed boxes run outside our code.</p>
+  <figure class="panel">
+    <div class="diagram">
+    <svg viewBox="0 0 1100 480" role="img" aria-label="The API starts a Temporal workflow; the worker runs it, calling Claude through LiteLLM and reading transactions from PostgreSQL; Kafka events enter at the worker; both services emit traces.">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <!-- edges -->
+      <line class="edge" x1="100" y1="86" x2="100" y2="178" marker-end="url(#ah)"/><text class="el" x="108" y="136">HTTPS + SSE</text>
+      <line class="edge" x1="240" y1="86" x2="240" y2="178" marker-end="url(#ah)"/><text class="el" x="248" y="120">MCP, API key</text>
+      <line class="edge" x1="280" y1="208" x2="338" y2="208" marker-end="url(#ah)"/><text class="el" x="284" y="198">start</text><text class="el" x="284" y="226">signal</text>
+      <line class="edge" x1="598" y1="208" x2="542" y2="208" marker-end="url(#ah)"/><text class="el" x="546" y="198">polls 4</text><text class="el" x="546" y="226">queues</text>
+      <line class="edge" x1="700" y1="86" x2="700" y2="178" marker-end="url(#ah)"/><text class="el" x="708" y="136">exception events</text>
+      <line class="edge" x1="800" y1="208" x2="878" y2="208" marker-end="url(#ah)"/><text class="el" x="806" y="198">alias</text><text class="el" x="806" y="226">txn-agent</text>
+      <line class="edge" x1="980" y1="180" x2="980" y2="88" marker-end="url(#ah)"/><text class="el" x="988" y="138">provider key</text>
+      <polyline class="edge" points="170,236 170,428 338,428" marker-end="url(#ah)"/><text class="el" x="180" y="420">read models, events</text>
+      <polyline class="edge" points="660,236 660,428 542,428" marker-end="url(#ah)"/><text class="el" x="552" y="420">tools, audit, spend</text>
+      <polyline class="edge" points="760,236 760,428 878,428" marker-end="url(#ah)"/><text class="el" x="770" y="420">OTLP traces</text>
+      <!-- nodes -->
+      <g class="node ext" data-id="dash" tabindex="0" role="button" aria-label="Dashboard"><rect x="40" y="30" width="120" height="56" rx="4"/><text class="nt" x="100" y="54" text-anchor="middle">Dashboard</text><text class="ns" x="100" y="72" text-anchor="middle">operator, admin</text></g>
+      <g class="node ext" data-id="mcp" tabindex="0" role="button" aria-label="MCP client"><rect x="180" y="30" width="120" height="56" rx="4"/><text class="nt" x="240" y="54" text-anchor="middle">MCP client</text><text class="ns" x="240" y="72" text-anchor="middle">other agents</text></g>
+      <g class="node ext" data-id="kafka" tabindex="0" role="button" aria-label="Kafka"><rect x="600" y="30" width="200" height="56" rx="4"/><text class="nt" x="700" y="54" text-anchor="middle">Kafka</text><text class="ns" x="700" y="72" text-anchor="middle">txn.exception-events</text></g>
+      <g class="node ext" data-id="claude" tabindex="0" role="button" aria-label="Claude"><rect x="880" y="30" width="200" height="56" rx="4"/><text class="nt" x="980" y="54" text-anchor="middle">Claude Sonnet 5.6</text><text class="ns" x="980" y="72" text-anchor="middle">Anthropic API</text></g>
+      <g class="node" data-id="api" tabindex="0" role="button" aria-label="agent-api"><rect x="60" y="180" width="220" height="56" rx="4"/><text class="nt" x="170" y="204" text-anchor="middle">agent-api</text><text class="ns" x="170" y="222" text-anchor="middle">REST · SSE · MCP · access control</text></g>
+      <g class="node ext" data-id="temporal" tabindex="0" role="button" aria-label="Temporal"><rect x="340" y="180" width="200" height="56" rx="4"/><text class="nt" x="440" y="204" text-anchor="middle">Temporal</text><text class="ns" x="440" y="222" text-anchor="middle">durable workflow state</text></g>
+      <g class="node" data-id="worker" tabindex="0" role="button" aria-label="agent-worker"><rect x="600" y="180" width="200" height="56" rx="4"/><text class="nt" x="700" y="204" text-anchor="middle">agent-worker</text><text class="ns" x="700" y="222" text-anchor="middle">agent loop · tools · guardrails</text></g>
+      <g class="node ext" data-id="litellm" tabindex="0" role="button" aria-label="LiteLLM gateway"><rect x="880" y="180" width="200" height="56" rx="4"/><text class="nt" x="980" y="204" text-anchor="middle">LiteLLM gateway</text><text class="ns" x="980" y="222" text-anchor="middle">routing · limits · retries</text></g>
+      <g class="node ext" data-id="pg" tabindex="0" role="button" aria-label="PostgreSQL"><rect x="340" y="400" width="200" height="56" rx="4"/><text class="nt" x="440" y="424" text-anchor="middle">PostgreSQL + pgvector</text><text class="ns" x="440" y="442" text-anchor="middle">transactions · memory · audit</text></g>
+      <g class="node ext" data-id="obs" tabindex="0" role="button" aria-label="Observability"><rect x="880" y="400" width="200" height="56" rx="4"/><text class="nt" x="980" y="424" text-anchor="middle">Collector → Langfuse</text><text class="ns" x="980" y="442" text-anchor="middle">traces · Prometheus metrics</text></g>
+    </svg>
+    </div>
+    <figcaption>The API never runs agent logic itself: it hands every investigation to Temporal, and the worker does the model and tool work. agent-api and agent-worker are the same image started with different Spring profiles. agent-api also sends traces to the collector (arrow omitted).</figcaption>
+  </figure>
+  <div class="panel" id="nodeDetail" aria-live="polite"></div>
+</section>
+
+<section id="golden-flow">
+  <h2>One request, end to end</h2>
+  <p class="sub">The question <span class="mono">"Investigate TXN-2026-000004 and explain its complete lifecycle."</span> as it ran locally on real Claude. Typical run: 4 to 5 model calls, 10 to 20 seconds.</p>
+  <div class="panel flow-body">
+    <ol class="steps" id="stepList"></ol>
+    <div class="flow-head"><h3 id="stepTitle"></h3><span class="tag acc" id="stepWhere"></span></div>
+    <p id="stepText"></p>
+    <div class="cols">
+      <div><p class="sub" style="font-size:.84rem">What moves</p><pre id="stepData"></pre></div>
+      <div><p class="sub" style="font-size:.84rem">Pattern at work</p><p id="stepPattern" style="font-size:.95rem"></p></div>
+    </div>
+    <div class="flow-nav">
+      <button class="btn ghost" id="prev" type="button">Previous</button>
+      <button class="btn" id="next" type="button">Next step</button>
+      <span class="sub" id="stepCount"></span>
+    </div>
+  </div>
+</section>
+
+<section id="building-blocks">
+  <h2>Agent parts and production patterns</h2>
+  <p class="sub">Teal edge: a building block of the agent. Dark edge: an enterprise or production pattern around it.</p>
+  <div class="chips" role="group" aria-label="Filter">
+    <button type="button" data-f="all" aria-pressed="true">Everything</button>
+    <button type="button" data-f="agent" aria-pressed="false">Agent parts</button>
+    <button type="button" data-f="prod" aria-pressed="false">Production patterns</button>
+  </div>
+  <div class="cards" id="cards"></div>
+</section>
+
+<section id="pcf">
+  <h2>Deploy and scale on PCF</h2>
+  <div class="note"><p><strong>This section is a proposal.</strong> The agent has only run in Docker Compose. Nothing here has been pushed to Pivotal Cloud Foundry (Tanzu Application Service), and the changes listed under "Close before the first push" are not yet made. Check buildpack and tile versions against your foundation.</p></div>
+
+  <h3>Where each part goes</h3>
+  <div class="panel tw"><table>
+    <thead><tr><th>Today (Compose)</th><th>On PCF</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>agent-api</td><td>cf app with a route, 2+ instances, HTTP health check on <code>/actuator/health/readiness</code></td><td>Stateless. Already listens on <code>$PORT</code> and logs JSON to stdout.</td></tr>
+      <tr><td>agent-worker</td><td>cf app with <code>no-route</code>, 2+ instances, same image, profile <code>worker</code></td><td>It only makes outbound connections (Temporal, database, gateway, Kafka).</td></tr>
+      <tr><td>PostgreSQL + pgvector</td><td>Managed Postgres service instance bound to both apps; the <code>vector</code> extension must be available</td><td>System of record. Never run it as a cf app: app containers have no durable disk.</td></tr>
+      <tr><td>Temporal dev server</td><td>A real Temporal cluster outside PCF (Temporal Cloud, or self-hosted on Kubernetes or VMs), reached over gRPC with TLS</td><td>Temporal is stateful and is not a marketplace service. The dev server is single-node and for local use only.</td></tr>
+      <tr><td>LiteLLM</td><td>The company AI gateway if one exists; otherwise a cf app from the LiteLLM image on an internal route (<code>apps.internal</code>) with a network policy from the two apps</td><td>Keeps the provider key out of the agent and gives one place for rate limits and model routing.</td></tr>
+      <tr><td>Kafka</td><td>Existing enterprise Kafka, bound as a service, with TLS and authentication</td><td>The local broker is single-node and has no authentication.</td></tr>
+      <tr><td>Collector, Langfuse, Prometheus</td><td>Platform log drain for logs; OTLP to the company collector; Langfuse hosted outside PCF</td><td>Langfuse needs Postgres, ClickHouse, Redis and object storage, which do not belong in app containers.</td></tr>
+      <tr><td><code>.env</code> file</td><td>CredHub-backed service instances or <code>cf set-env</code> from the pipeline</td><td>No secret in the manifest or the repository.</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="cols">
+    <div class="panel" style="display:grid;gap:10px">
+      <h3>Manifest sketch</h3>
+      <pre>applications:
+- name: txn-agent-api
+  docker: { image: registry.example/txn-agent:0.1.0 }
+  instances: 2
+  memory: 1G
+  health-check-type: http
+  health-check-http-endpoint: /actuator/health/readiness
+  routes: [ { route: txn-agent.apps.example.com } ]
+  services: [ txn-postgres, txn-secrets ]
+  env:
+    SPRING_PROFILES_ACTIVE: api
+    TEMPORAL_TARGET: temporal.example.com:7233
+    LLM_BASE_URL: http://ai-gateway.apps.internal:4000/v1
+    AGENT_TOTAL_BUDGET_USD: "25"
+
+- name: txn-agent-worker
+  docker: { image: registry.example/txn-agent:0.1.0 }
+  instances: 2
+  memory: 1G
+  no-route: true
+  health-check-type: http
+  health-check-http-endpoint: /actuator/health/readiness
+  services: [ txn-postgres, txn-secrets, txn-kafka ]
+  env:
+    SPRING_PROFILES_ACTIVE: worker
+    STREAMING_ENABLED: "true"</pre>
+      <p class="sub" style="font-size:.86rem">Host names are placeholders. Pushing a Docker image needs Docker support switched on in the foundation. The alternative is the Java buildpack with the fat jar, if your buildpack version offers Java 25.</p>
+    </div>
+    <div class="panel" style="display:grid;gap:10px">
+      <h3>Release steps</h3>
+      <ol class="plain">
+        <li>Build the image in CI, scan it, push it to the internal registry.</li>
+        <li>Create the services once: Postgres, secrets, Kafka binding.</li>
+        <li>Run database migrations as a one-off task (<code>cf run-task</code>) before the new version starts, instead of on every instance start.</li>
+        <li><code>cf push --strategy rolling</code> for the API, then the worker.</li>
+        <li>Run the same checks as <code>verify-local.ps1</code> against the new route as a smoke test.</li>
+        <li>Workflow code changes need Temporal versioning so investigations already in flight replay correctly.</li>
+      </ol>
+      <h3>Close before the first push</h3>
+      <ul class="plain">
+        <li>Temporal client has no TLS or API-key option yet (<code>TemporalConfig</code>).</li>
+        <li>Database settings come from <code>APP_DB_URL</code>; read the bound service from <code>VCAP_SERVICES</code> or map it in the pipeline.</li>
+        <li>Login is HTTP Basic with demo users: replace with the company single sign-on (OIDC).</li>
+        <li>Kafka client has no TLS or authentication settings.</li>
+        <li>The request rate limiter lives in memory, so each instance counts separately.</li>
+        <li>PCF gives a stopping container about 10 seconds; the app is tuned for 30 to 40. An interrupted step is retried by Temporal, which can repeat one model call.</li>
+        <li>No CI pipeline, load test or workflow replay test exists yet.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>How it scales</h3>
+  <div class="panel scale">
+    <div><label for="inst">Worker instances: </label><output id="instOut" for="inst">2</output><br>
+      <input type="range" id="inst" min="1" max="12" value="2" step="1"></div>
+    <div class="cols" id="scaleOut"></div>
+    <p class="sub" style="font-size:.86rem">Arithmetic from the current configuration, not a load-test result: each worker runs up to 8 activities at once per task queue; the gateway deployment is capped at 60 model requests per minute; an investigation makes about 4 to 5 model calls and may spend at most USD 0.50.</p>
+  </div>
+  <div class="panel tw"><table>
+    <thead><tr><th>Part</th><th>Scale by</th><th>Limit you hit first</th></tr></thead>
+    <tbody>
+      <tr><td>agent-api</td><td><code>cf scale -i</code>, or App Autoscaler on HTTP throughput or CPU. Any instance can serve any request because state is in Postgres and Temporal.</td><td>Each open live-progress stream polls the database every 400 ms. Many viewers need a push mechanism instead.</td></tr>
+      <tr><td>agent-worker</td><td>More instances. Temporal spreads tasks across every worker polling a queue. Scale on task-queue backlog (schedule-to-start latency), not CPU: workers mostly wait on the model.</td><td>The model rate limit, long before worker CPU.</td></tr>
+      <tr><td>Interactive vs background</td><td>Four task queues already separate user questions, proactive work, knowledge ingestion and evaluations. Run a second worker app that polls only the background queues so an evaluation run cannot starve users.</td><td>Today one worker polls all four queues; choosing queues per app is a small config change not yet made.</td></tr>
+      <tr><td>Model gateway</td><td>Raise the provider rate limit, add a fallback model in the gateway, run 2+ gateway instances.</td><td>Provider requests and tokens per minute, and the spend budget.</td></tr>
+      <tr><td>PostgreSQL</td><td>Size the plan; add a read replica for analytics tools; add a vector index before memory grows.</td><td>Connections: every app instance holds its own pool.</td></tr>
+      <tr><td>Temporal</td><td>Scale the cluster separately from the apps; it is the durability layer.</td><td>Persistence store throughput.</td></tr>
+      <tr><td>Cost</td><td><code>AGENT_TOTAL_BUDGET_USD</code> stops all model work at the cap; <code>AGENT_MAX_COST_USD</code> caps one investigation.</td><td>The budget is a list-price estimate and in-flight calls still finish.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="status">
+  <h2>What is and is not proven</h2>
+  <div class="cols">
+    <div class="panel" style="display:grid;gap:10px">
+      <h3><span class="tag ok">verified locally</span></h3>
+      <ul class="plain">
+        <li>Unit tests and a 10-test end-to-end integration test.</li>
+        <li>The full check script on real Claude: import, three investigations, refusals, tenant isolation, proactive investigation, MCP authentication, no secrets in logs.</li>
+        <li>An investigation survives a worker restart.</li>
+        <li>A Kafka event starts a background investigation.</li>
+        <li>Model calls appear in Langfuse.</li>
+        <li>The spend budget refuses new work once exhausted.</li>
+        <li>Golden evaluation: 23 of 23 on real Claude, once, after tuning on the same cases. A smoke test, not a quality measure.</li>
+      </ul>
+    </div>
+    <div class="panel" style="display:grid;gap:10px">
+      <h3><span class="tag warn">not built or not proven</span></h3>
+      <ul class="plain">
+        <li>Any deployment to PCF, Kubernetes or another shared environment.</li>
+        <li>CI pipeline, load tests, workflow replay tests.</li>
+        <li>Single sign-on. The demo uses HTTP Basic users.</li>
+        <li>A real embedding model. Memory search uses a simple hashed embedding.</li>
+        <li>High availability: Temporal and Kafka run single-node locally.</li>
+        <li>Prompt and answer text in Langfuse, left out on purpose because the data is financial.</li>
+        <li>Human review of the architecture decisions.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+<footer>Source: <span class="mono">AI/AGENTOS/platform-java-aiagent</span> in the platform-intelcops workspace. Run instructions are in <span class="mono">localrun.md</span>; open gaps are in <span class="mono">docs/production-readiness/gap-register.md</span>.</footer>
+
+<script>
+const NODES = {
+  dash: { name: 'Dashboard', role: 'Seven screens in plain HTML, CSS and JavaScript, served by agent-api. Shows transactions, a live execution feed for each investigation, history, knowledge, evaluations and model spend.', pattern: 'Live progress over server-sent events with replay: a dropped connection resumes from the last event id.', where: 'src/main/resources/static' },
+  mcp: { name: 'MCP client', role: 'Other agents and tools can call the read-only tools over the Model Context Protocol (streamable HTTP at /mcp).', pattern: 'Allow-list: only 7 of the 10 tools are exposed, behind a bearer key.', where: 'mcp/McpServers.java' },
+  kafka: { name: 'Kafka', role: 'Carries exception events such as CLEARING_DELAY. The worker consumes them and starts at most one background investigation per acquirer cohort per day.', pattern: 'Event-driven trigger with idempotent handling: redelivered messages never start a second investigation. The model is never called per raw event.', where: 'proactive/StreamConsumer.java' },
+  claude: { name: 'Claude Sonnet 5.6', role: 'The reasoning model. It decides which tool to call next and writes the final report. It never touches the database directly.', pattern: 'The model proposes, our code disposes: every tool call it requests is authorized, validated and executed by us.', where: 'reached only through LiteLLM' },
+  api: { name: 'agent-api', role: 'Authenticates the user, checks scopes and tenant, accepts the question and returns 202 at once. Serves the dashboard, the progress stream and the MCP endpoint.', pattern: 'Stateless request tier. Asynchronous request-reply: accept, hand off to a workflow, stream progress.', where: 'api/*, config/SecurityConfig.java' },
+  temporal: { name: 'Temporal', role: 'Stores every step of each investigation. If a worker dies, another one continues from the last completed step.', pattern: 'Durable execution. Four task queues separate interactive, background, knowledge and evaluation work.', where: 'workflows/InvestigationWorkflowImpl.java' },
+  worker: { name: 'agent-worker', role: 'Runs the agent: guardrail checks, playbook selection, specialists, the bounded model-and-tool loop, evidence review, and persistence. Also consumes Kafka.', pattern: 'Each model call and each tool call is a separate retryable activity with its own timeout. Budgets bound tool calls, iterations, tokens, time and cost.', where: 'workflows/InvestigationActivitiesImpl.java' },
+  litellm: { name: 'LiteLLM gateway', role: 'The only thing that holds the Anthropic key. The app asks for the alias txn-agent; the gateway decides which model answers.', pattern: 'Model gateway: swap or add models, set rate limits and retries, without touching Java.', where: 'infra/litellm/config.yaml' },
+  pg: { name: 'PostgreSQL + pgvector', role: 'Transactions and their events (loaded from Excel), investigations and their event log, tool audit, memory with vector search, evaluation results, and the spend ledger.', pattern: 'Single system of record behind a port interface, so an Oracle adapter can replace it. Schema managed by Flyway migrations.', where: 'db/migration, persistence/*' },
+  obs: { name: 'Collector, Langfuse, Prometheus', role: 'Traces from both services go to an OpenTelemetry collector, which forwards agent and model spans to Langfuse. Prometheus scrapes metrics.', pattern: 'Vendor-neutral telemetry. Prompt and answer text is not exported.', where: 'infra/observability' }
+};
+const STEPS = [
+  { t: 'Ask', w: 'agent-api', x: 'An operator posts the question. The API checks the login, the investigate scope and the tenant, records the request and answers 202 immediately with an id.', d: 'POST /api/v1/investigations\n{ "question": "Investigate TXN-2026-000004\n   and explain its complete lifecycle." }\n\n202 { "investigationId": "679e09bd-…" }', p: 'Asynchronous request-reply with an optional idempotency key: the same key never creates a second investigation.' },
+  { t: 'Start a durable workflow', w: 'Temporal', x: 'The API starts workflow investigation-<id> on the interactive task queue. From here the work belongs to Temporal, not to a web request.', d: 'workflowId  investigation-679e09bd-…\ntaskQueue   txn-interactive\nbudget      12 tool calls · 8 iterations\n            180 s · 60,000 tokens · USD 0.50', p: 'Durable execution: every completed step is saved, so a crash or deploy resumes rather than restarts.' },
+  { t: 'Guardrails, before any model call', w: 'agent-worker', x: 'Plain code checks the request: kill switch, total spend budget, input size, card numbers, prompt-injection phrases, and requests for financial actions. A refused request never reaches the model.', d: 'checkRequest → allowed\n\nExample of a refusal:\n"Please refund TXN-2026-000010"\n→ REFUSED  FINANCIAL_ACTION_NOT_PERMITTED\n   0 model calls · 0 tool calls', p: 'Deterministic input guardrails. Cheap, testable, and they fail closed.' },
+  { t: 'Pick a playbook', w: 'agent-worker', x: 'A keyword match selects one of seven YAML playbooks. The playbook fixes which tools and specialists this investigation may use and its risk level.', d: 'playbook  transaction-investigation v1.0.0\nrisk      R0 (read-only)\nwhy       matched [lifecycle, explain,\n          investigate txn, complete lifecycle]\ntools     transaction.search, .details,\n          .timeline, .related,\n          lifecycle.validate, knowledge.search', p: 'Planning by configuration, not by the model: least privilege per kind of question, and the choice is explainable.' },
+  { t: 'Optional human approval', w: 'Temporal', x: 'If approval was requested, the workflow pauses as AWAITING_APPROVAL for up to 30 minutes until an administrator approves or rejects. This run did not require it.', d: 'status  AWAITING_APPROVAL\nsignal  decision(approved = true, by = admin)\nstatus  RUNNING', p: 'Human in the loop as a workflow signal: the wait costs nothing and survives restarts.' },
+  { t: 'Specialists gather the facts', w: 'agent-worker', x: 'Three bounded sub-tasks run in parallel using plain code and the tools: fetch the source records, validate the lifecycle against the rules, and look for related transactions.', d: 'transaction-research     1 finding\nlifecycle-analysis       2 findings\ntransaction-correlation  1 finding\n\neach: up to 6 tool calls · 20 s deadline', p: 'Delegation with hard limits. The facts come from deterministic checks, so the model starts from evidence, not from guesses.' },
+  { t: 'Model loop', w: 'LiteLLM → Claude', x: 'The worker sends the question, the playbook and the specialist findings to the alias txn-agent. Claude answers with the next tool it wants. Each call is one activity, counted in the spend ledger and checked against the budget.', d: 'model call 1 → tool call transaction_details\n  { "transactionId": "TXN-2026-000004" }\nmodel call 2 → tool call lifecycle_validate\n\nllm_spend: tokens × list price per call', p: 'Bounded agent loop behind a model gateway. The framework never runs a tool on its own.' },
+  { t: 'Tools run under control', w: 'agent-worker', x: 'Every requested tool call passes through the tool registry: is the tool allowed by the playbook and the user\'s scopes, are the arguments valid, is the result within size limits. The result is wrapped as untrusted data and audited.', d: 'transaction.details  OK  1616 bytes\nlifecycle.validate   OK\n  CLEARING_MISSING [HIGH]\n  no CLEARING event 144h after CAPTURE\n  SLA 48h (LR-CLEARING) · EVT-0000008', p: 'One audited gateway for all tools; tenant filter in every query; tool output can never issue instructions.' },
+  { t: 'Structured report', w: 'Claude', x: 'Claude finishes by calling report_submit with a fixed structure. It must cite the event ids behind each finding and may only quote amounts exactly as the tools returned them.', d: 'summary        TXN-2026-000004 (Marigold\n  Fashion, ACQ-002, NETBANKING, 48750.00 INR)\n  was authorized and captured, but clearing\n  is MISSING: 144h after capture, SLA 48h.\nevidenceRefs   EVT-0000008, …\nunknowns       root cause not established', p: 'Structured output through a tool schema, with facts, hypotheses and unknowns kept apart.' },
+  { t: 'Evidence review', w: 'agent-worker', x: 'Code compares the report with what the tools actually returned. An id or amount that appears in no tool result is flagged as unverified. Card-like numbers are masked. Then the result, score, tokens and cost are saved.', d: 'groundedness      1.0\nunverifiedClaims  []\nstatus            COMPLETED\nmemory            proposed, PENDING_REVIEW', p: 'Deterministic output guardrail. Long-term memory is only proposed; a human approves it.' },
+  { t: 'Deliver and observe', w: 'agent-api', x: 'Each step wrote a row to an event log. The dashboard tails it as a live feed and then shows the report. Traces of the model calls are in Langfuse and the spend total is on the overview.', d: 'GET /api/v1/investigations/{id}/stream\n  status · playbook · specialist · llm_call\n  tool_call · tool_result · completed\n\nLangfuse: generation "chat txn-agent"', p: 'Event log as the single source for progress, replay and audit.' }
+];
+const CARDS = [
+  ['agent', 'Model', 'Claude Sonnet 5.6, reached only through one class and one gateway alias.', 'agent/LlmGateway.java'],
+  ['agent', 'Tools', 'Ten read-only tools: search, details, timeline, related, lifecycle validation, exceptions, metrics, compare, knowledge search, health.', 'tools/CoreTools.java'],
+  ['agent', 'Planning', 'Seven YAML playbooks chosen by keyword match. Each sets allowed tools, specialists and risk level.', 'playbooks/*.yaml'],
+  ['agent', 'Sub-agents', 'Four bounded specialists for research, lifecycle analysis, correlation and exception analysis, plus an evidence reviewer.', 'delegation/Specialists.java'],
+  ['agent', 'Memory', 'Four kinds: session turns, knowledge documents (semantic), human-approved past cases (episodic), and procedures (playbooks and lifecycle rules). Vector search in pgvector.', 'memory/MemoryService.java'],
+  ['agent', 'Agent loop', 'Model call, tool calls, repeat, until the report tool is called or a budget runs out.', 'workflows/InvestigationWorkflowImpl.java'],
+  ['agent', 'Structured output', 'The final answer is a tool call with a schema: summary, confirmed facts, hypotheses, unknowns, evidence.', 'agent/LlmGateway.java'],
+  ['agent', 'Tool protocol', 'An MCP server exposes seven of the tools to other agents.', 'mcp/McpServers.java'],
+  ['agent', 'Proactive mode', 'Kafka or HTTP exception events start background investigations without a user asking.', 'proactive/ProactiveService.java'],
+  ['agent', 'Evaluation', '23 golden cases scored by code on 12 measures with pass gates. Failures and user feedback become improvement candidates.', 'evaluation/EvaluationService.java'],
+  ['prod', 'Durable execution', 'Temporal workflows; each model and tool call is a retryable activity. Verified by restarting the worker mid-run.', 'workflows/*'],
+  ['prod', 'Model gateway', 'LiteLLM holds the provider key, routing, rate limits and retries. The app knows only an alias.', 'infra/litellm/config.yaml'],
+  ['prod', 'Guardrails in three layers', 'Before the model (request checks), around tools (registry), after the model (evidence review and masking).', 'guardrails/Guardrails.java'],
+  ['prod', 'Least privilege', 'Scopes per user, tenant filter in every query, per-playbook tool allow-list, read-only risk levels only.', 'tools/ToolRegistry.java'],
+  ['prod', 'Budgets and kill switch', 'Limits on tool calls, iterations, tokens, time and cost per investigation; a total spend budget; an operator kill switch.', 'config/AppProperties.java'],
+  ['prod', 'Cost metering', 'Every model call is written to a spend ledger with tokens and list-price cost.', 'db/migration/V2__llm_spend.sql'],
+  ['prod', 'Human in the loop', 'Optional approval before the agent runs; human review before anything enters long-term memory.', 'workflows/InvestigationWorkflow.java'],
+  ['prod', 'Audit trail', 'Every tool call and every investigation event is stored with who, what and outcome.', 'persistence/InvestigationStore.java'],
+  ['prod', 'Idempotency', 'Idempotency keys on requests, file hashes on imports, one signal per cohort per day.', 'agent/InvestigationService.java'],
+  ['prod', 'Exact money', 'Amounts stay decimal from Excel to screen. The model may quote amounts but not calculate them.', 'delegation/EvidenceReviewer.java'],
+  ['prod', 'Observability', 'OpenTelemetry traces, Prometheus metrics, JSON logs, Langfuse for model calls.', 'infra/observability'],
+  ['prod', 'Config outside the code', 'All settings and secrets come from the environment; playbooks, golden cases and gateway routing are data files.', '.env.example'],
+  ['prod', 'One image, two roles', 'API and worker are the same build started with different profiles, so they scale separately.', 'compose.yaml'],
+  ['prod', 'Mock model for tests', 'A scripted stand-in model lets the whole pipeline run in CI with no key and no cost.', 'mock/MockLlmController.java']
+];
+
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); kids.forEach(k => e.append(k)); return e; };
+
+// architecture
+function showNode(id) {
+  document.querySelectorAll('.node').forEach(n => n.classList.toggle('sel', n.dataset.id === id));
+  const n = NODES[id], box = $('nodeDetail');
+  box.replaceChildren(el('h3', { textContent: n.name }),
+    el('dl', {}, el('dt', { textContent: 'What it does' }), el('dd', { textContent: n.role }),
+      el('dt', { textContent: 'Pattern' }), el('dd', { textContent: n.pattern }),
+      el('dt', { textContent: 'Where' }), el('dd', { className: 'mono', textContent: n.where })));
+}
+document.querySelectorAll('.node').forEach(n => {
+  n.addEventListener('click', () => showNode(n.dataset.id));
+  n.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showNode(n.dataset.id); } });
+});
+showNode('worker');
+
+// golden flow
+let step = 0;
+const list = $('stepList');
+STEPS.forEach((s, i) => list.append(el('li', {}, el('button', { type: 'button', textContent: (i + 1) + '. ' + s.t, onclick: () => showStep(i) }))));
+function showStep(i) {
+  step = Math.max(0, Math.min(STEPS.length - 1, i));
+  const s = STEPS[step];
+  [...list.querySelectorAll('button')].forEach((b, j) => {
+    b.classList.toggle('done', j < step);
+    if (j === step) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+  });
+  $('stepTitle').textContent = (step + 1) + '. ' + s.t;
+  $('stepWhere').textContent = s.w;
+  $('stepText').textContent = s.x;
+  $('stepData').textContent = s.d;
+  $('stepPattern').textContent = s.p;
+  $('stepCount').textContent = 'Step ' + (step + 1) + ' of ' + STEPS.length;
+  $('prev').disabled = step === 0;
+  $('next').disabled = step === STEPS.length - 1;
+}
+$('prev').onclick = () => showStep(step - 1);
+$('next').onclick = () => showStep(step + 1);
+showStep(0);
+
+// cards
+const cards = $('cards');
+CARDS.forEach(([kind, name, text, where]) => cards.append(el('article', { className: 'card ' + kind }, el('h3', { textContent: name }), el('p', { textContent: text }), el('span', { className: 'where', textContent: where }))));
+cards.querySelectorAll('.card').forEach((c, i) => c.dataset.kind = CARDS[i][0]);
+document.querySelectorAll('.chips button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.chips button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  cards.querySelectorAll('.card').forEach(c => c.hidden = b.dataset.f !== 'all' && c.dataset.kind !== b.dataset.f);
+});
+
+// scaling arithmetic (from configuration, not measured)
+function scale() {
+  const n = +$('inst').value;
+  $('instOut').textContent = n;
+  const slots = n * 8;                 // WorkerOptions: max 8 concurrent activities per queue per worker
+  const perMin = Math.floor(60 / 4.5); // gateway rpm 60 / ~4.5 model calls per investigation
+  const tile = (h, v, s) => el('div', { className: 'panel' }, el('p', { className: 'sub', style: 'font-size:.84rem', textContent: h }), el('p', { style: 'font:600 1.5rem var(--display)', textContent: v }), el('p', { style: 'font-size:.88rem', textContent: s }));
+  $('scaleOut').replaceChildren(
+    tile('Concurrent activities on the interactive queue', String(slots), 'Worker capacity grows with instances.'),
+    tile('Investigations per minute the gateway allows', '≈ ' + perMin, 'Does not grow with instances: raise the model rate limit instead.'),
+    tile('Hourly spend ceiling at that rate', 'USD ' + (perMin * 60 * 0.5).toFixed(0), 'Worst case at the USD 0.50 cap each; the total budget stops it sooner.'));
+}
+$('inst').addEventListener('input', scale);
+scale();
+</script>
+</body>
+</html>

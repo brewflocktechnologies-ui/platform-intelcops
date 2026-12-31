@@ -139,6 +139,8 @@ AI-first does not mean unsupervised production changes. Obtain explicit human ap
 
 No business application has been created yet. The `platform-core` generator example was a dry-run only.
 
+**Update 2027-01-01:** the first registered project is `platform-java-aiagent` at `AI/AGENTOS/platform-java-aiagent` (Plane INTELCOPS-21), a local demonstration build of a Java transaction-investigation agent. It was scaffolded with the `platform-project` generator and keeps its native Maven build; Nx targets wrap Maven, Docker Compose and the project's PowerShell scripts. See its `README.md` and `localrun.md`.
+
 The intended order for upcoming foundation work is:
 
 1. **Infrastructure:** gather requirements and design local development, container, environment, deployment, and operational foundations.

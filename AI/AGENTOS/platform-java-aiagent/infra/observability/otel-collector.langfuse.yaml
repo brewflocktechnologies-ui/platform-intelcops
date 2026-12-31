@@ -1,0 +1,30 @@
+# Collector config used with the "langfuse" compose profile (select it with OTEL_COLLECTOR_CONFIG in .env).
+# Receives OTLP traces from agent-api / agent-worker and forwards them to Langfuse's OTLP endpoint,
+# authenticating with the project's public and secret key (HTTP Basic).
+extensions:
+  basicauth/langfuse:
+    client_auth:
+      username: ${env:LANGFUSE_PUBLIC_KEY}
+      password: ${env:LANGFUSE_SECRET_KEY}
+receivers:
+  otlp:
+    protocols:
+      http: { endpoint: 0.0.0.0:4318 }
+processors:
+  batch: {}
+  # Langfuse is for agent and model activity: drop web-request and security-filter spans (health checks, dashboard polling).
+  filter/agent-only:
+    error_mode: ignore
+    traces:
+      span:
+        - 'IsMatch(name, "^(http|security|authorize|authenticate|secured) ")'
+exporters:
+  debug: { verbosity: basic }
+  otlphttp/langfuse:
+    endpoint: http://langfuse-web:3000/api/public/otel
+    auth: { authenticator: basicauth/langfuse }
+service:
+  extensions: [ basicauth/langfuse ]
+  pipelines:
+    traces: { receivers: [ otlp ], processors: [ batch ], exporters: [ debug ] }
+    traces/langfuse: { receivers: [ otlp ], processors: [ filter/agent-only, batch ], exporters: [ otlphttp/langfuse ] }

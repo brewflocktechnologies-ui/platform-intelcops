@@ -1,0 +1,12 @@
+target
+.git
+.env
+.env.*
+docs
+progress
+*.md
+sample-data/transactions.xlsx
+evals/reports
+.claude
+.idea
+.vscode

@@ -1,0 +1,47 @@
+# Approved investigation playbook. Changes require review: the agent can select this file but never modify it.
+id: anomaly-investigation
+version: "1.0.0"
+description: "Natural-language transaction intelligence: metrics, cohort comparison and ranking of lifecycle exceptions."
+enabled: true
+intents:
+  - "compare"
+  - "group by"
+  - "cohort"
+  - "largest"
+  - "how many"
+  - "metrics"
+  - "trend"
+  - "by acquirer"
+  - "by merchant"
+  - "most important"
+  - "exceptions"
+triggers: []
+objective: "Answer an analytical question with actual records and metrics, rank the affected cohorts and highlight the most important exceptions."
+requiredEvidence:
+  - "analytics metrics"
+  - "cohort comparison"
+  - "sample transactions from the largest cohort"
+allowedTools:
+  - "analytics.metrics"
+  - "analytics.compare"
+  - "lifecycle.exceptions"
+  - "transaction.search"
+  - "transaction.details"
+  - "knowledge.search"
+  - "platform.health"
+specialists:
+  - "exception-analysis"
+  - "evidence-review"
+limits:
+  maxSteps: 8
+  maxToolCalls: 12
+  timeoutSeconds: 180
+successConditions:
+  - "cohorts ranked with counts taken from tool output"
+  - "largest affected cohort named"
+failureConditions:
+  - "no data imported"
+escalationConditions:
+  - "exception rate above 20 percent for a cohort"
+riskLevel: R1
+outputSchema: investigation-report-v1

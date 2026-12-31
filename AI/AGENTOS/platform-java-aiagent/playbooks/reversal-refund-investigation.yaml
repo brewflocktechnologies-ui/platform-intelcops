@@ -1,0 +1,45 @@
+# Approved investigation playbook. Changes require review: the agent can select this file but never modify it.
+id: reversal-refund-investigation
+version: "1.0.0"
+description: "Investigate reversals and refunds and their link to the original transaction. Read-only: never initiates a refund or reversal."
+enabled: true
+intents:
+  - "refund"
+  - "refunded"
+  - "reversal"
+  - "reversed"
+  - "chargeback"
+  - "related transaction"
+  - "original transaction"
+triggers:
+  - "REFUND_EXCEEDS_CAPTURE"
+objective: "Explain the reversal or refund history of a transaction, link it to original and related transactions and verify refunded amounts against captured amounts."
+requiredEvidence:
+  - "reversal or refund events"
+  - "original and related transactions"
+  - "captured versus refunded amounts"
+allowedTools:
+  - "transaction.details"
+  - "transaction.timeline"
+  - "transaction.related"
+  - "lifecycle.validate"
+  - "transaction.search"
+  - "knowledge.search"
+specialists:
+  - "transaction-research"
+  - "lifecycle-analysis"
+  - "transaction-correlation"
+  - "evidence-review"
+limits:
+  maxSteps: 8
+  maxToolCalls: 10
+  timeoutSeconds: 180
+successConditions:
+  - "refund or reversal linked to its original transaction"
+  - "amounts reconciled"
+failureConditions:
+  - "no reversal or refund events"
+escalationConditions:
+  - "refund exceeds captured amount"
+riskLevel: R0
+outputSchema: investigation-report-v1
