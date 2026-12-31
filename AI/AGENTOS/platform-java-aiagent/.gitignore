@@ -1,0 +1,12 @@
+target/
+.env
+.env.*
+!.env.example
+*.log
+.idea/
+.vscode/
+*.iml
+.claude/settings.local.json
+evals/reports/*.json
+sample-data/uploads/
+.DS_Store

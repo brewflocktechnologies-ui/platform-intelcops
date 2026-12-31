@@ -1,0 +1,336 @@
+# Autonomous Transaction Intelligence Platform - local deployment.
+#   Core (default):  docker compose up --build -d
+#   Offline mock:    set LITELLM_CONFIG=config.mock.yaml in .env, then  docker compose --profile testing up --build -d
+#   Observability:   docker compose --profile observability up -d
+#   Streaming:       set STREAMING_ENABLED=true in .env, then  docker compose --profile streaming up -d
+#   Langfuse:        set OTEL_TRACES_ENABLED=true and OTEL_COLLECTOR_CONFIG=otel-collector.langfuse.yaml in .env,
+#                    then  docker compose --profile langfuse up -d
+#   scripts\start-local.ps1 reads .env and adds the right profiles for you.
+name: txn-agent
+
+x-app: &app
+  build: .
+  image: txn-agent:0.1.0
+  restart: unless-stopped
+  env_file: [ { path: .env, required: true } ]
+  environment: &app-env
+    APP_DB_URL: jdbc:postgresql://postgres:5432/txn
+    APP_DB_USER: txn_app
+    TEMPORAL_TARGET: temporal:7233
+    LLM_BASE_URL: http://litellm:4000/v1
+    LITELLM_API_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
+    LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
+    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    # The provider key is for LiteLLM only: blank it in the Java containers even though env_file carries it.
+    ANTHROPIC_API_KEY: ""
+  networks: [ agent ]
+  stop_grace_period: 40s
+  healthcheck:
+    # bash (not sh) for /dev/tcp: the JRE image ships no curl or wget.
+    test: [ "CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3" ]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+    start_period: 40s
+  deploy:
+    resources:
+      limits: { memory: 768M, cpus: "2" }
+
+services:
+  postgres:
+    image: pgvector/pgvector:1.0.0-pg19
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: txn
+      POSTGRES_USER: txn_app
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+    ports: [ "127.0.0.1:${POSTGRES_PORT:-5433}:5432" ]
+    volumes: [ "postgres-data:/var/lib/postgresql" ]
+    networks: [ agent ]
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U txn_app -d txn" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
+  # Official Temporal development server (single binary, SQLite, bundled Web UI). Not an HA deployment.
+  temporal:
+    image: temporalio/temporal:1.11.0
+    restart: unless-stopped
+    command: [ "server", "start-dev", "--ip", "0.0.0.0", "--ui-ip", "0.0.0.0", "--ui-port", "8233", "--db-filename", "/data/temporal.db", "--log-level", "warn" ]
+    user: "0:0"   # dev server only: lets the SQLite file live on the named volume
+    ports: [ "127.0.0.1:${TEMPORAL_UI_PORT:-8233}:8233" ]
+    volumes: [ "temporal-data:/data" ]
+    networks: [ agent ]
+    healthcheck:
+      test: [ "CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
+  litellm:
+    image: litellm/litellm:v1.116.0
+    restart: unless-stopped
+    command: [ "--config", "/app/gateway/${LITELLM_CONFIG:-config.yaml}", "--port", "4000" ]
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TXN_AGENT_UPSTREAM_MODEL: anthropic/${ANTHROPIC_MODEL_ID:-claude-sonnet-5-6}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY in .env}
+    ports: [ "127.0.0.1:${LITELLM_PORT:-4000}:4000" ]
+    volumes: [ "./infra/litellm:/app/gateway:ro" ]
+    networks: [ agent ]
+    healthcheck:
+      test: [ "CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=3)\"" ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+    deploy:
+      resources:
+        limits: { memory: 1G }
+
+  agent-api:
+    <<: *app
+    environment:
+      <<: *app-env
+      SPRING_PROFILES_ACTIVE: api
+    ports: [ "127.0.0.1:${API_PORT:-8080}:8080" ]
+    depends_on:
+      postgres: { condition: service_healthy }
+      temporal: { condition: service_healthy }
+      litellm: { condition: service_healthy }
+
+  agent-worker:
+    <<: *app
+    environment:
+      <<: *app-env
+      SPRING_PROFILES_ACTIVE: worker
+    depends_on:
+      postgres: { condition: service_healthy }
+      temporal: { condition: service_healthy }
+      litellm: { condition: service_healthy }
+
+  # ---- profile: testing -------------------------------------------------------------------------------------------
+  mock-llm:
+    <<: *app
+    profiles: [ testing ]
+    environment:
+      <<: *app-env
+      SPRING_PROFILES_ACTIVE: mock-llm
+      MOCK_LLM_DELAY_MS: ${MOCK_LLM_DELAY_MS:-0}
+    depends_on:
+      postgres: { condition: service_healthy }
+      temporal: { condition: service_healthy }
+
+  # ---- profile: observability -------------------------------------------------------------------------------------
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.141.0
+    profiles: [ observability, langfuse ]
+    restart: unless-stopped
+    command: [ "--config=/etc/otelcol/config.yaml" ]
+    environment:
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+    volumes: [ "./infra/observability/${OTEL_COLLECTOR_CONFIG:-otel-collector.yaml}:/etc/otelcol/config.yaml:ro" ]
+    networks: [ agent ]
+
+  prometheus:
+    image: prom/prometheus:v3.8.1
+    profiles: [ observability ]
+    restart: unless-stopped
+    volumes: [ "./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "prometheus-data:/prometheus" ]
+    ports: [ "127.0.0.1:9090:9090" ]
+    networks: [ agent ]
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    profiles: [ observability ]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:?set DEMO_ADMIN_PASSWORD in .env}
+    volumes: [ "./infra/observability/grafana-datasource.yaml:/etc/grafana/provisioning/datasources/prometheus.yaml:ro", "grafana-data:/var/lib/grafana" ]
+    ports: [ "127.0.0.1:3001:3000" ]
+    networks: [ agent ]
+
+  # ---- profile: streaming -----------------------------------------------------------------------------------------
+  # Single-node Kafka (KRaft). The worker consumes topic txn.exception-events when STREAMING_ENABLED=true.
+  kafka:
+    image: apache/kafka:4.2.0
+    profiles: [ streaming ]
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,HOST://:9094,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,HOST://localhost:${KAFKA_PORT:-9094}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports: [ "127.0.0.1:${KAFKA_PORT:-9094}:9094" ]
+    volumes: [ "kafka-data:/var/lib/kafka/data" ]
+    networks: [ agent ]
+    healthcheck:
+      test: [ "CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1" ]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # ---- profile: langfuse ------------------------------------------------------------------------------------------
+  # Self-hosted Langfuse (LLM traces UI). The OpenTelemetry collector forwards the agent's traces to it.
+  # Everything except the web UI stays on the internal network.
+  langfuse-web:
+    image: langfuse/langfuse:4.108.0
+    profiles: [ langfuse ]
+    restart: unless-stopped
+    depends_on: &langfuse-deps
+      langfuse-postgres: { condition: service_healthy }
+      langfuse-clickhouse: { condition: service_healthy }
+      langfuse-redis: { condition: service_healthy }
+      langfuse-minio: { condition: service_healthy }
+    ports: [ "127.0.0.1:${LANGFUSE_PORT:-3000}:3000" ]
+    networks: [ agent ]
+    environment: &langfuse-env
+      NEXTAUTH_URL: http://localhost:${LANGFUSE_PORT:-3000}
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-}
+      DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:-}@langfuse-postgres:5432/langfuse
+      SALT: ${LANGFUSE_SALT:-}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-}
+      TELEMETRY_ENABLED: "false"
+      CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:-}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: langfuse-redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: ${LANGFUSE_REDIS_PASSWORD:-}
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:-}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:-}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      # Headless setup: creates the organisation, project, API keys and first user on first start.
+      LANGFUSE_INIT_ORG_ID: txn-agent
+      LANGFUSE_INIT_ORG_NAME: Transaction Agent
+      LANGFUSE_INIT_PROJECT_ID: txn-agent
+      LANGFUSE_INIT_PROJECT_NAME: txn-agent
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:-}
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:-}
+
+  langfuse-worker:
+    image: langfuse/langfuse-worker:4.108.0
+    profiles: [ langfuse ]
+    restart: unless-stopped
+    depends_on: *langfuse-deps
+    networks: [ agent ]
+    environment: *langfuse-env
+
+  langfuse-postgres:
+    image: postgres:17
+    profiles: [ langfuse ]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD:-}
+      POSTGRES_DB: langfuse
+    volumes: [ "langfuse-postgres-data:/var/lib/postgresql/data" ]
+    networks: [ agent ]
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U langfuse" ]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  langfuse-clickhouse:
+    image: clickhouse/clickhouse-server:26.3.87.14
+    profiles: [ langfuse ]
+    restart: unless-stopped
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:-}
+    volumes:
+      - langfuse-clickhouse-data:/var/lib/clickhouse
+      - langfuse-clickhouse-logs:/var/log/clickhouse-server
+    networks: [ agent ]
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  langfuse-redis:
+    image: redis:7
+    profiles: [ langfuse ]
+    restart: unless-stopped
+    command: [ "--requirepass", "${LANGFUSE_REDIS_PASSWORD:-unset}", "--maxmemory-policy", "noeviction" ]
+    volumes: [ "langfuse-redis-data:/data" ]
+    networks: [ agent ]
+    healthcheck:
+      test: [ "CMD-SHELL", "redis-cli -a \"$$REDIS_PW\" --no-auth-warning ping | grep -q PONG" ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    environment:
+      REDIS_PW: ${LANGFUSE_REDIS_PASSWORD:-unset}
+
+  langfuse-minio:
+    # Same image Langfuse's reference compose uses; it publishes no version tags, so this one is not pinned.
+    image: cgr.dev/chainguard/minio
+    profiles: [ langfuse ]
+    restart: unless-stopped
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: ${LANGFUSE_MINIO_PASSWORD:-}
+    volumes: [ "langfuse-minio-data:/data" ]
+    networks: [ agent ]
+    healthcheck:
+      test: [ "CMD", "mc", "ready", "local" ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+networks:
+  agent:
+    name: txn-agent-net
+
+volumes:
+  postgres-data:
+  temporal-data:
+  prometheus-data:
+  grafana-data:
+  kafka-data:
+  langfuse-postgres-data:
+  langfuse-clickhouse-data:
+  langfuse-clickhouse-logs:
+  langfuse-redis-data:
+  langfuse-minio-data:

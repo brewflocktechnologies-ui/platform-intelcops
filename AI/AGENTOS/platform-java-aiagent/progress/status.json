@@ -1,0 +1,149 @@
+{
+  "project": "Autonomous Transaction Intelligence Platform",
+  "agent": "Transaction Investigation Agent",
+  "workItem": "INTELCOPS-21",
+  "updatedAt": "2027-01-01",
+  "summary": "Working local build. Verified with the offline mock model and, later the same day, against Claude (claude-sonnet-5-6) through LiteLLM: verify-local passed and the golden suite reached 23/23 on the second run. That is one passing run of a non-deterministic model, not a statistical quality claim. Not production-ready. Not reviewed by a human. Added later the same day: Nx project in the outer workspace, a Kafka consumer (profile streaming), Langfuse tracing (profile langfuse, metadata only) and a total model-spend budget (AGENT_TOTAL_BUDGET_USD, default 25); each was checked once against Claude.",
+  "verifiedWith": "Mock route: LITELLM_CONFIG=config.mock.yaml, app -> LiteLLM alias txn-agent -> mock-llm. Real route: LITELLM_CONFIG=config.yaml, app -> LiteLLM alias txn-agent -> Anthropic claude-sonnet-5-6.",
+  "phases": [
+    {
+      "id": 0,
+      "name": "Discovery and architecture",
+      "status": "partial",
+      "note": "Versions pinned and proven by a working build; decision matrix and 9 ADRs written; ADRs not human-reviewed"
+    },
+    {
+      "id": 1,
+      "name": "Runnable local foundation",
+      "status": "done",
+      "note": "Spring Boot app, Maven wrapper, Dockerfile, Compose, PostgreSQL, LiteLLM, Temporal dev server, healthchecks; Nx project platform-java-aiagent with run-commands targets wrapping Maven, Compose and the scripts"
+    },
+    {
+      "id": 2,
+      "name": "Oracle simulator and dashboard",
+      "status": "done",
+      "note": "Workbook generator and importer, schema, lifecycle engine, query APIs, static dashboard; no Oracle adapter"
+    },
+    {
+      "id": 3,
+      "name": "Claude agent through LiteLLM",
+      "status": "done",
+      "note": "Gateway alias and bounded tool loop; verified against Claude (verify-local all checks, golden 19/23 then 23/23). One passing run only"
+    },
+    {
+      "id": 4,
+      "name": "Delegation and playbooks",
+      "status": "done",
+      "note": "7 YAML playbooks, 4 deterministic specialists, evidence reviewer"
+    },
+    {
+      "id": 5,
+      "name": "Durable autonomy",
+      "status": "done",
+      "note": "Temporal workflows, budgets, approval, cancellation, 4 task queues; no replay tests"
+    },
+    {
+      "id": 6,
+      "name": "MCP and extensibility",
+      "status": "partial",
+      "note": "Tool registry with 10 tools and MCP server with 7; no outbound MCP client"
+    },
+    {
+      "id": 7,
+      "name": "Evaluations, guardrails and observability",
+      "status": "partial",
+      "note": "Guardrails, kill switch, total spend budget with ledger llm_spend, 23 golden cases, OTel spans, Prometheus metrics; Langfuse profile shows one GENERATION observation per model call (metadata only, no prompt or completion text); no LLM judge, no dashboards"
+    },
+    {
+      "id": 8,
+      "name": "Memory and knowledge",
+      "status": "partial",
+      "note": "Session, semantic and episodic memory on pgvector; hashed bag-of-words 256-dim embeddings"
+    },
+    {
+      "id": 9,
+      "name": "Proactive investigation",
+      "status": "done",
+      "note": "HTTP synthetic-event endpoint and a Kafka consumer (profile streaming), both with threshold and de-duplication; Kafka is plaintext, unauthenticated, and has no automated test"
+    },
+    {
+      "id": 10,
+      "name": "Independent reviews and certification evidence",
+      "status": "not-started",
+      "note": "No human review, load tests, security testing or scans"
+    }
+  ],
+  "verified": [
+    "Unit tests pass",
+    "Testcontainers EndToEndIT (10 tests) passes (mock model)",
+    "Compose stack: all 6 services healthy",
+    "scripts\\verify-local.ps1 -Evals: all checks pass",
+    "Import idempotency (re-upload returns DUPLICATE)",
+    "Authorization: operator import returns 403",
+    "Tenant isolation: other tenant gets 404",
+    "3 investigations complete",
+    "Financial-action request refused with 0 model calls",
+    "Proactive signal starts one investigation; repeat is de-duplicated",
+    "MCP endpoint: 401 without key, 200 with key",
+    "No configured secret values in container logs",
+    "Worker restart mid-investigation: workflow completes (mock model)",
+    "Human approval gate and cancellation (mock model)",
+    "Dashboard in a browser including live SSE feed (mock model)",
+    "Golden suite 23/23 with the mock model",
+    "Real Claude route works: app -> LiteLLM alias txn-agent -> Anthropic claude-sonnet-5-6",
+    "scripts\\verify-local.ps1: all checks pass against the real model",
+    "Golden suite on the real model: 19/23 first run, 23/23 second run after a report-schema and a scorer change (one passing run; not a statistical claim)",
+    "Compose profile observability: collector, Prometheus and Grafana start; Prometheus up = 1 for agent-api and agent-worker",
+    "MOCK_LLM_DELAY_MS is passed to the mock-llm service by compose.yaml",
+    "nx run platform-java-aiagent:test ran successfully",
+    "scripts\\verify-local.ps1: all checks pass against the real model with the streaming and langfuse profiles and the spend check",
+    "Kafka: a CAPTURE_DELAY event on txn.exception-events was consumed and started a background investigation; a below-threshold event was IGNORED",
+    "Langfuse: GENERATION observations named 'chat txn-agent' (one per Claude call) read back through /api/public/v2/observations",
+    "Spend budget: with the budget at 0.50 and 0.61 spent, a request was REFUSED BUDGET_EXHAUSTED with 0 model calls; budget restored to 25",
+    "Spend ledger: about USD 0.68 over 31 model calls since the ledger was added (list-price estimate; earlier calls not counted)"
+  ],
+  "gaps": [
+    "Real-model quality rests on one passing golden run of 23 cases; no repetition or variance estimate",
+    "Report schema and scorer were changed after failures on the same golden cases",
+    "Prompt-injection resistance of the real model not tested beyond one golden case",
+    "Model version recorded on investigations is the alias txn-agent, not the upstream model id",
+    "Model sometimes sends out-of-range lastHours to analytics tools; rejected as INVALID and retried",
+    "Worker restart, approval, cancellation and dashboard checks were done with the mock model only",
+    "Helm/Kubernetes manifests not implemented",
+    "No k6 or other performance tests",
+    "No Temporal workflow replay tests",
+    "Temporal dev server is single-node with no HA",
+    "HTTP Basic demo users instead of OIDC",
+    "Hashed bag-of-words 256-dim embeddings instead of a real embedding model",
+    "No LLM-judge evaluation; scoring is deterministic only",
+    "No CI pipeline",
+    "No image vulnerability scan or SBOM",
+    "No backups",
+    "No Oracle adapter; PostgreSQL simulator only",
+    "No outbound MCP client",
+    "No human review of code, ADRs or documents",
+    "Kafka: plaintext, no auth or ACLs, tenantId trusted from the message, invalid messages skipped with no dead-letter topic, single partition, no schema registry",
+    "Kafka consumer has no automated test; only the live check",
+    "Langfuse: prompt and completion text not captured (deliberate); one small trace per model call, not one per investigation; no scores, datasets or prompt management",
+    "Langfuse UI not inspected in a browser; MinIO image not pinned; no Grafana dashboards shipped",
+    "Spend is a list-price estimate (ignores cache discounts and gateway retries); calls in flight finish; no automated test of the budget",
+    "An investigation stopped mid-run by the total budget ends FAILED/ACTIVITY_FAILED rather than BUDGET_EXHAUSTED (read from code, not exercised)",
+    "Nothing committed to the outer repository yet; Nx targets are Windows-only; Maven kept although the workspace baseline names Gradle as its Java example"
+  ],
+  "nextSteps": [
+    "Repeat the real-model golden run several times; add untuned and adversarial cases",
+    "Human review of ADRs, threat model and guardrails",
+    "CI with tests, image scan and SBOM",
+    "Workflow replay tests",
+    "OIDC, TLS, secret management",
+    "Harden the Kafka consumer: broker auth, tenant check, dead-letter topic, automated test"
+  ],
+  "docs": {
+    "state": "PROJECT_STATE.md",
+    "plan": "docs/implementation-plan.md",
+    "log": "docs/implementation-log.md",
+    "gaps": "docs/production-readiness/gap-register.md",
+    "adr": "docs/adr/ (ADR-001 to ADR-009)"
+  },
+  "location": "AI/AGENTOS/platform-java-aiagent (Nx project platform-java-aiagent in the platform-intelcops workspace; not a separate git repository; nothing committed to the outer repository yet)"
+}

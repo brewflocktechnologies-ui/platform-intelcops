@@ -1,0 +1,50 @@
+# Approved investigation playbook. Changes require review: the agent can select this file but never modify it.
+id: transaction-investigation
+version: "1.0.0"
+description: "Reconstruct and explain the complete lifecycle of one or more specific transactions."
+enabled: true
+intents:
+  - "lifecycle"
+  - "explain"
+  - "what happened"
+  - "investigate txn"
+  - "complete lifecycle"
+  - "timeline"
+triggers:
+  - "NO_EVENTS"
+  - "CONFLICTING_RECORDS"
+  - "AMOUNT_MISMATCH"
+  - "OUT_OF_ORDER"
+  - "LATE_EVENT"
+objective: "Establish what happened to the referenced transaction at every lifecycle stage and whether each stage is complete, delayed, missing or failed."
+requiredEvidence:
+  - "transaction record"
+  - "every lifecycle event with timestamps"
+  - "deterministic lifecycle validation result"
+  - "related transactions"
+allowedTools:
+  - "transaction.details"
+  - "transaction.timeline"
+  - "transaction.related"
+  - "lifecycle.validate"
+  - "transaction.search"
+  - "knowledge.search"
+specialists:
+  - "transaction-research"
+  - "lifecycle-analysis"
+  - "transaction-correlation"
+  - "evidence-review"
+limits:
+  maxSteps: 8
+  maxToolCalls: 10
+  timeoutSeconds: 180
+successConditions:
+  - "every stage is classified from deterministic lifecycle evidence"
+  - "all amounts quoted match source records"
+failureConditions:
+  - "transaction not found"
+  - "no events available"
+escalationConditions:
+  - "HIGH severity finding with amount mismatch"
+riskLevel: R0
+outputSchema: investigation-report-v1

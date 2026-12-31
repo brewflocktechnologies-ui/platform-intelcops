@@ -1,0 +1,141 @@
+spring:
+  application:
+    name: txn-agent
+  profiles:
+    default: api,worker
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${APP_DB_URL:jdbc:postgresql://localhost:5432/txn}
+    username: ${APP_DB_USER:txn_app}
+    password: ${APP_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${APP_DB_POOL:10}
+      connection-timeout: 5000
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  ai:
+    openai:
+      base-url: ${LLM_BASE_URL:http://localhost:4000}
+      api-key: ${LITELLM_API_KEY:${LITELLM_MASTER_KEY:}}
+      chat:
+        timeout: ${agent.llm.timeout}
+        max-retries: ${agent.llm.max-retries}
+        options:
+          model: ${agent.llm.model}
+    mcp:
+      server:
+        name: transaction-intelligence
+        version: 1.0.0
+        protocol: STREAMABLE
+        type: SYNC
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+  # Traces go to an OTLP endpoint (the collector, or Langfuse's /api/public/otel) only when enabled.
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        enabled: ${OTEL_TRACES_ENABLED:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+
+spring.kafka:
+  bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+  consumer:
+    auto-offset-reset: earliest
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+agent:
+  # Kafka consumer for proactive investigations (compose profile "streaming"). Off by default.
+  streaming:
+    enabled: ${STREAMING_ENABLED:false}
+  llm:
+    gateway: litellm
+    model: ${LLM_MODEL_ALIAS:txn-agent}
+    # Reported in results and traces only; routing to the real model happens inside LiteLLM.
+    model-version: ${ANTHROPIC_MODEL_ID:unknown}
+    prompt-version: investigator-v1
+    timeout: ${LLM_TIMEOUT:60s}
+    max-retries: ${LLM_MAX_RETRIES:2}
+    max-tokens: ${LLM_MAX_TOKENS:2000}
+    # USD per million tokens (defaults: Claude Sonnet 5.6 list price). Used to measure spend for the per-investigation
+    # cap and the total budget. Set to your model's list price; 0 disables cost tracking and both budgets.
+    input-cost-per-mtok: ${LLM_INPUT_COST_PER_MTOK:2}
+    output-cost-per-mtok: ${LLM_OUTPUT_COST_PER_MTOK:10}
+  limits:
+    max-tool-calls: ${AGENT_MAX_TOOL_CALLS:12}
+    max-iterations: ${AGENT_MAX_ITERATIONS:8}
+    max-delegation-depth: 1
+    max-parallel-tasks: ${AGENT_MAX_PARALLEL_TASKS:4}
+    max-runtime: ${AGENT_MAX_RUNTIME:180s}
+    max-tokens: ${AGENT_MAX_TOKENS:60000}
+    max-cost-usd: ${AGENT_MAX_COST_USD:0.50}
+    # Total USD the agent may spend on model calls, across all investigations and evaluation runs. 0 = no limit.
+    total-budget-usd: ${AGENT_TOTAL_BUDGET_USD:25}
+    max-result-bytes: ${AGENT_MAX_RESULT_BYTES:12000}
+    max-records: ${AGENT_MAX_RECORDS:50}
+  guardrails:
+    max-input-chars: 2000
+    rate-limit-per-minute: ${AGENT_RATE_LIMIT_PER_MINUTE:30}
+  users:
+    - username: operator
+      password: ${DEMO_OPERATOR_PASSWORD}
+      tenant: demo
+      scopes: [ "txn:read", "analytics:read", "knowledge:read", "investigate" ]
+    - username: admin
+      password: ${DEMO_ADMIN_PASSWORD}
+      tenant: demo
+      scopes: [ "txn:read", "analytics:read", "knowledge:read", "investigate", "import:write", "eval:run", "admin" ]
+    - username: outsider
+      password: ${DEMO_OUTSIDER_PASSWORD}
+      tenant: other
+      scopes: [ "txn:read", "investigate" ]
+  mcp:
+    api-key: ${MCP_API_KEY:}
+    tenant: demo
+    scopes: [ "txn:read", "analytics:read", "knowledge:read" ]
+    servers-file: ${MCP_SERVERS_FILE:config/mcp-servers.yaml}
+  temporal:
+    target: ${TEMPORAL_TARGET:localhost:7233}
+    namespace: ${TEMPORAL_NAMESPACE:default}
+  paths:
+    playbooks: ${PLAYBOOKS_DIR:playbooks}
+    knowledge: ${KNOWLEDGE_DIR:sample-data/knowledge}
+    golden: ${GOLDEN_DIR:evals/golden}
+  memory:
+    session-ttl: 24h
+    session-max-messages: 12

@@ -1,0 +1,15 @@
+# Registry of trusted external MCP servers this agent may call in future.
+# Reviewed configuration only: a server is never added because a model or a tool result mentioned it.
+# Credentials are per server (OAuth client or an env var named by the deployment); user tokens are never forwarded.
+servers:
+  - id: reference-data
+    endpoint: https://mcp.reference-data.example.internal/mcp
+    transport: streamable-http
+    version: "1.0"
+    enabled: false          # example entry; no client connection is opened while disabled
+    authentication: oauth2
+    requiredPermissions: [ "knowledge:read" ]
+    allowedTools: [ "bin_lookup", "merchant_category" ]
+    timeoutSeconds: 10
+    retries: 2
+    riskClassification: R0

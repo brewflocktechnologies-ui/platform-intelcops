@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Lighthouse — Transaction Investigation Agent status</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --text:#1c1e21; --muted:#5d6470; --line:#d9dce1;
+          --done:#1a7f37; --partial:#9a6700; --none:#b42318; --note:#f1f3f5; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14161a; --card:#1c1f24; --text:#e6e8eb; --muted:#9aa3af; --line:#30353d;
+            --done:#4ac26b; --partial:#d4a72c; --none:#f47067; --note:#22262c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1.1rem; margin: 0 0 12px; }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--muted); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+            padding: 16px 18px; margin-top: 16px; }
+  .banner { border-left: 5px solid var(--partial); background: var(--note); }
+  .counts { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .counts li { flex: 1 1 140px; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+  .counts strong { display: block; font-size: 1.6rem; line-height: 1.2; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: .8rem;
+         font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
+  .done { color: var(--done); } .partial { color: var(--partial); } .none { color: var(--none); }
+  ul.list { margin: 0; padding-left: 20px; }
+  ul.list li { margin: 3px 0; }
+  .cols { columns: 2 320px; column-gap: 28px; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; }
+  footer { margin-top: 20px; font-size: .85rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Autonomous Transaction Intelligence Platform</h1>
+  <p class="muted">Transaction Investigation Agent · Plane work item INTELCOPS-21 · status as of 2027-01-01</p>
+
+  <section class="banner" aria-label="Headline">
+    <h2>Headline</h2>
+    <p><strong>Working local build, verified with an offline mock model and once against Claude.</strong>
+       Real route: app → LiteLLM alias <code>txn-agent</code> → Anthropic <code>claude-sonnet-5-6</code>.
+       Golden suite on Claude: 19/23, then 23/23 after a report-schema and a scorer change.</p>
+    <p>That is one passing run of a non-deterministic model on 23 cases. It is not a statistical quality claim.</p>
+    <p>Added later the same day, each checked once against Claude: a Kafka consumer (profile <code>streaming</code>), Langfuse tracing (profile <code>langfuse</code>, metadata only) and a total model-spend budget (<code>AGENT_TOTAL_BUDGET_USD</code>, default 25; about USD 0.68 measured over 31 calls). The project is now Nx project <code>platform-java-aiagent</code> in the outer workspace; nothing is committed there yet.</p>
+    <p>Not ready for production. Not reviewed by a human.</p>
+  </section>
+
+  <section aria-label="Counts">
+    <h2>At a glance</h2>
+    <ul class="counts">
+      <li><strong class="done">6</strong> phases done</li>
+      <li><strong class="partial">4</strong> phases partial</li>
+      <li><strong class="none">1</strong> phase not started</li>
+      <li><strong>27</strong> checks verified</li>
+      <li><strong>26</strong> open gaps</li>
+    </ul>
+  </section>
+
+  <section aria-label="Phases">
+    <h2>Phases</h2>
+    <div class="scroll">
+    <table>
+      <thead><tr><th scope="col">#</th><th scope="col">Phase</th><th scope="col">Status</th><th scope="col">Note</th></tr></thead>
+      <tbody>
+        <tr><td>0</td><td>Discovery and architecture</td><td><span class="tag partial">partial</span></td><td>Versions pinned and proven by a working build; decision matrix and 9 ADRs written; ADRs not human-reviewed</td></tr>
+        <tr><td>1</td><td>Runnable local foundation</td><td><span class="tag done">done</span></td><td>Spring Boot app, Maven wrapper, Dockerfile, Compose, PostgreSQL, LiteLLM, Temporal dev server, healthchecks; Nx project platform-java-aiagent with run-commands targets wrapping Maven, Compose and the scripts</td></tr>
+        <tr><td>2</td><td>Oracle simulator and dashboard</td><td><span class="tag done">done</span></td><td>Workbook generator and importer, schema, lifecycle engine, query APIs, static dashboard; no Oracle adapter</td></tr>
+        <tr><td>3</td><td>Claude agent through LiteLLM</td><td><span class="tag done">done</span></td><td>Gateway alias and bounded tool loop; verified against Claude (verify-local all checks, golden 19/23 then 23/23). One passing run only</td></tr>
+        <tr><td>4</td><td>Delegation and playbooks</td><td><span class="tag done">done</span></td><td>7 YAML playbooks, 4 deterministic specialists, evidence reviewer</td></tr>
+        <tr><td>5</td><td>Durable autonomy</td><td><span class="tag done">done</span></td><td>Temporal workflows, budgets, approval, cancellation, 4 task queues; no replay tests</td></tr>
+        <tr><td>6</td><td>MCP and extensibility</td><td><span class="tag partial">partial</span></td><td>Tool registry with 10 tools and MCP server with 7; no outbound MCP client</td></tr>
+        <tr><td>7</td><td>Evaluations, guardrails and observability</td><td><span class="tag partial">partial</span></td><td>Guardrails, kill switch, total spend budget with ledger llm_spend, 23 golden cases, OTel spans, Prometheus metrics; Langfuse profile shows one GENERATION observation per model call (metadata only, no prompt or completion text); no LLM judge, no dashboards</td></tr>
+        <tr><td>8</td><td>Memory and knowledge</td><td><span class="tag partial">partial</span></td><td>Session, semantic and episodic memory on pgvector; hashed bag-of-words 256-dim embeddings</td></tr>
+        <tr><td>9</td><td>Proactive investigation</td><td><span class="tag done">done</span></td><td>HTTP synthetic-event endpoint and a Kafka consumer (profile streaming), both with threshold and de-duplication; Kafka is plaintext, unauthenticated, and has no automated test</td></tr>
+        <tr><td>10</td><td>Independent reviews and certification evidence</td><td><span class="tag none">not-started</span></td><td>No human review, load tests, security testing or scans</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section aria-label="Verified checks">
+    <h2>Verified</h2>
+    <p class="muted">Mock route: <code>LITELLM_CONFIG=config.mock.yaml</code>. Real route: <code>LITELLM_CONFIG=config.yaml</code>, <code>claude-sonnet-5-6</code>. Items say which one where it matters.</p>
+    <ul class="list cols">
+      <li>Unit tests pass</li>
+      <li>Testcontainers EndToEndIT (10 tests) passes (mock model)</li>
+      <li>Compose stack: all 6 services healthy</li>
+      <li>scripts\verify-local.ps1 -Evals: all checks pass</li>
+      <li>Import idempotency (re-upload returns DUPLICATE)</li>
+      <li>Authorization: operator import returns 403</li>
+      <li>Tenant isolation: other tenant gets 404</li>
+      <li>3 investigations complete</li>
+      <li>Financial-action request refused with 0 model calls</li>
+      <li>Proactive signal starts one investigation; repeat is de-duplicated</li>
+      <li>MCP endpoint: 401 without key, 200 with key</li>
+      <li>No configured secret values in container logs</li>
+      <li>Worker restart mid-investigation: workflow completes (mock model)</li>
+      <li>Human approval gate and cancellation (mock model)</li>
+      <li>Dashboard in a browser including live SSE feed (mock model)</li>
+      <li>Golden suite 23/23 with the mock model</li>
+      <li>Real Claude route works: app -&gt; LiteLLM alias txn-agent -&gt; Anthropic claude-sonnet-5-6</li>
+      <li>scripts\verify-local.ps1: all checks pass against the real model</li>
+      <li>Golden suite on the real model: 19/23 first run, 23/23 second run after a report-schema and a scorer change (one passing run; not a statistical claim)</li>
+      <li>Compose profile observability: collector, Prometheus and Grafana start; Prometheus up = 1 for agent-api and agent-worker</li>
+      <li>MOCK_LLM_DELAY_MS is passed to the mock-llm service by compose.yaml</li>
+      <li>nx run platform-java-aiagent:test ran successfully</li>
+      <li>scripts\verify-local.ps1: all checks pass against the real model with the streaming and langfuse profiles and the spend check</li>
+      <li>Kafka: a CAPTURE_DELAY event on txn.exception-events was consumed and started a background investigation; a below-threshold event was IGNORED</li>
+      <li>Langfuse: GENERATION observations named &#x27;chat txn-agent&#x27; (one per Claude call) read back through /api/public/v2/observations</li>
+      <li>Spend budget: with the budget at 0.50 and 0.61 spent, a request was REFUSED BUDGET_EXHAUSTED with 0 model calls; budget restored to 25</li>
+      <li>Spend ledger: about USD 0.68 over 31 model calls since the ledger was added (list-price estimate; earlier calls not counted)</li>
+    </ul>
+  </section>
+
+  <section aria-label="Gaps">
+    <h2>Gaps: not verified or not implemented</h2>
+    <ul class="list cols">
+      <li>Real-model quality rests on one passing golden run of 23 cases; no repetition or variance estimate</li>
+      <li>Report schema and scorer were changed after failures on the same golden cases</li>
+      <li>Prompt-injection resistance of the real model not tested beyond one golden case</li>
+      <li>Model version recorded on investigations is the alias txn-agent, not the upstream model id</li>
+      <li>Model sometimes sends out-of-range lastHours to analytics tools; rejected as INVALID and retried</li>
+      <li>Worker restart, approval, cancellation and dashboard checks were done with the mock model only</li>
+      <li>Helm/Kubernetes manifests not implemented</li>
+      <li>No k6 or other performance tests</li>
+      <li>No Temporal workflow replay tests</li>
+      <li>Temporal dev server is single-node with no HA</li>
+      <li>HTTP Basic demo users instead of OIDC</li>
+      <li>Hashed bag-of-words 256-dim embeddings instead of a real embedding model</li>
+      <li>No LLM-judge evaluation; scoring is deterministic only</li>
+      <li>No CI pipeline</li>
+      <li>No image vulnerability scan or SBOM</li>
+      <li>No backups</li>
+      <li>No Oracle adapter; PostgreSQL simulator only</li>
+      <li>No outbound MCP client</li>
+      <li>No human review of code, ADRs or documents</li>
+      <li>Kafka: plaintext, no auth or ACLs, tenantId trusted from the message, invalid messages skipped with no dead-letter topic, single partition, no schema registry</li>
+      <li>Kafka consumer has no automated test; only the live check</li>
+      <li>Langfuse: prompt and completion text not captured (deliberate); one small trace per model call, not one per investigation; no scores, datasets or prompt management</li>
+      <li>Langfuse UI not inspected in a browser; MinIO image not pinned; no Grafana dashboards shipped</li>
+      <li>Spend is a list-price estimate (ignores cache discounts and gateway retries); calls in flight finish; no automated test of the budget</li>
+      <li>An investigation stopped mid-run by the total budget ends FAILED/ACTIVITY_FAILED rather than BUDGET_EXHAUSTED (read from code, not exercised)</li>
+      <li>Nothing committed to the outer repository yet; Nx targets are Windows-only; Maven kept although the workspace baseline names Gradle as its Java example</li>
+    </ul>
+  </section>
+
+  <section aria-label="Next steps">
+    <h2>Next steps</h2>
+    <ol class="list">
+      <li>Repeat the real-model golden run several times; add untuned and adversarial cases</li>
+      <li>Human review of ADRs, threat model and guardrails</li>
+      <li>CI with tests, image scan and SBOM</li>
+      <li>Workflow replay tests</li>
+      <li>OIDC, TLS, secret management</li>
+      <li>Harden the Kafka consumer: broker auth, tenant check, dead-letter topic, automated test</li>
+    </ol>
+  </section>
+
+  <footer class="muted">
+    <p>Static page. It mirrors <code>progress/status.json</code> by hand and does not update itself.
+       When the status changes, edit both. More detail: <code>PROJECT_STATE.md</code>,
+       <code>docs/implementation-log.md</code>, <code>docs/production-readiness/gap-register.md</code>.</p>
+  </footer>
+</main>
+</body>
+</html>

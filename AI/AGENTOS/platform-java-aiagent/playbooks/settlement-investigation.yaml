@@ -1,0 +1,46 @@
+# Approved investigation playbook. Changes require review: the agent can select this file but never modify it.
+id: settlement-investigation
+version: "1.0.0"
+description: "Investigate pending, missing or mismatched settlement."
+enabled: true
+intents:
+  - "settlement"
+  - "settled"
+  - "not settled"
+  - "unsettled"
+  - "settlement pending"
+  - "payout"
+triggers:
+  - "SETTLEMENT_PENDING"
+  - "SETTLEMENT_MISSING"
+objective: "Determine whether settlement is complete, pending or missing and whether settled amounts match cleared amounts."
+requiredEvidence:
+  - "clearing events"
+  - "settlement events and status"
+  - "settlement SLA status"
+  - "amount comparison"
+allowedTools:
+  - "transaction.search"
+  - "transaction.details"
+  - "transaction.timeline"
+  - "lifecycle.validate"
+  - "lifecycle.exceptions"
+  - "analytics.metrics"
+  - "knowledge.search"
+specialists:
+  - "transaction-research"
+  - "lifecycle-analysis"
+  - "evidence-review"
+limits:
+  maxSteps: 8
+  maxToolCalls: 10
+  timeoutSeconds: 180
+successConditions:
+  - "settlement state classified"
+  - "settled versus cleared amount compared"
+failureConditions:
+  - "transaction never cleared"
+escalationConditions:
+  - "settlement amount mismatch"
+riskLevel: R0
+outputSchema: investigation-report-v1

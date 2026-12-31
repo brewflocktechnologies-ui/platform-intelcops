@@ -1,0 +1,50 @@
+# Approved investigation playbook. Changes require review: the agent can select this file but never modify it.
+id: capture-clearing-investigation
+version: "1.0.0"
+description: "Investigate captures that did not clear: missing, delayed or failed clearing."
+enabled: true
+intents:
+  - "clearing"
+  - "cleared"
+  - "not cleared"
+  - "capture succeeded"
+  - "captured but"
+  - "clearing is missing"
+  - "clearing delay"
+  - "clearing exception"
+triggers:
+  - "CLEARING_MISSING"
+  - "CLEARING_FAILED"
+objective: "Identify captured transactions without successful clearing, distinguish delayed (within SLA) from missing (SLA breached) and failed clearing, and size the affected cohort."
+requiredEvidence:
+  - "capture events"
+  - "clearing events or their absence"
+  - "clearing SLA rule and elapsed time"
+  - "cohort breakdown by acquirer"
+allowedTools:
+  - "transaction.search"
+  - "transaction.details"
+  - "transaction.timeline"
+  - "lifecycle.validate"
+  - "lifecycle.exceptions"
+  - "analytics.compare"
+  - "analytics.metrics"
+  - "knowledge.search"
+specialists:
+  - "transaction-research"
+  - "lifecycle-analysis"
+  - "exception-analysis"
+  - "evidence-review"
+limits:
+  maxSteps: 8
+  maxToolCalls: 12
+  timeoutSeconds: 180
+successConditions:
+  - "missing versus delayed clearing is explained from the SLA rule"
+  - "affected cohort identified with counts"
+failureConditions:
+  - "no captured transactions found"
+escalationConditions:
+  - "one acquirer holds the majority of missing clearing"
+riskLevel: R1
+outputSchema: investigation-report-v1

@@ -1,0 +1,57 @@
+{
+  "name": "platform-java-aiagent",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "tags": [
+    "domain:ai",
+    "area:agentos",
+    "language:java",
+    "lifecycle:deployable",
+    "project-type:application"
+  ],
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": ".\\mvnw.cmd -B -DskipTests package"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": ".\\mvnw.cmd -B test -Dtest=UnitTests,Workbook*Test"
+      }
+    },
+    "e2e": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": ".\\mvnw.cmd -B test -Dtest=EndToEndIT"
+      }
+    },
+    "docker-build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "docker compose build"
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\start-local.ps1"
+      }
+    },
+    "verify": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\verify-local.ps1"
+      }
+    }
+  },
+  "sourceRoot": "AI/AGENTOS/platform-java-aiagent/src"
+}

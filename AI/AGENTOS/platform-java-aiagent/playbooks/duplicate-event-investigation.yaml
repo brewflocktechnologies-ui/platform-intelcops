@@ -1,0 +1,44 @@
+# Approved investigation playbook. Changes require review: the agent can select this file but never modify it.
+id: duplicate-event-investigation
+version: "1.0.0"
+description: "Investigate duplicate, late and out-of-order event records."
+enabled: true
+intents:
+  - "duplicate"
+  - "duplicated"
+  - "twice"
+  - "out of order"
+  - "out-of-order"
+  - "late event"
+  - "delayed event"
+  - "orphan"
+triggers:
+  - "DUPLICATE_EVENT"
+objective: "Identify duplicate, late or out-of-order records, show the exact event identifiers involved and state the effect on the lifecycle."
+requiredEvidence:
+  - "event records with identifiers and timestamps"
+  - "ingestion timestamps"
+  - "deterministic duplicate and ordering findings"
+allowedTools:
+  - "transaction.details"
+  - "transaction.timeline"
+  - "lifecycle.validate"
+  - "lifecycle.exceptions"
+  - "transaction.search"
+  - "knowledge.search"
+specialists:
+  - "transaction-research"
+  - "lifecycle-analysis"
+  - "evidence-review"
+limits:
+  maxSteps: 8
+  maxToolCalls: 10
+  timeoutSeconds: 180
+successConditions:
+  - "each anomalous event is cited by event id"
+failureConditions:
+  - "no anomalous events"
+escalationConditions:
+  - "duplicate capture with financial impact"
+riskLevel: R0
+outputSchema: investigation-report-v1

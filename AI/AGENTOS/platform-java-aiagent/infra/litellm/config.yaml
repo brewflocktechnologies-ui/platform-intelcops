@@ -1,0 +1,25 @@
+# LiteLLM gateway. The application only ever asks for the alias "txn-agent";
+# which provider and model answer is decided here and in .env, never in Java.
+model_list:
+  - model_name: txn-agent
+    litellm_params:
+      model: os.environ/TXN_AGENT_UPSTREAM_MODEL     # anthropic/<ANTHROPIC_MODEL_ID>, composed in compose.yaml
+      api_key: os.environ/ANTHROPIC_API_KEY
+      timeout: 60
+      max_tokens: 4096
+      rpm: 60          # requests per minute for this deployment
+      tpm: 400000      # tokens per minute for this deployment
+  # Optional fallback: add a second deployment under another model_name and list it in router_settings.fallbacks.
+
+litellm_settings:
+  request_timeout: 60
+  num_retries: 2
+  drop_params: true          # ignore OpenAI-only params the provider does not support
+  turn_off_message_logging: true   # prompts and tool output are never written to gateway logs
+
+router_settings:
+  routing_strategy: simple-shuffle
+  # fallbacks: [ { "txn-agent": ["txn-agent-fallback"] } ]
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
